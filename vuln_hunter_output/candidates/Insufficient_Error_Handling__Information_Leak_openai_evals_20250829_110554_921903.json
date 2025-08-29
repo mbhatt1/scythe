@@ -1,0 +1,56 @@
+{
+  "repo_name": "openai/evals",
+  "file_path": "evals/api.py",
+  "vulnerability_type": "Insufficient Error Handling / Information Leak",
+  "severity": "medium",
+  "confidence": 0.7,
+  "code_snippet": "    4: \"\"\"\n    5: \n    6: import logging\n    7: from abc import ABC, abstractmethod\n    8: from typing import Any, Callable, Optional, Protocol, Union, runtime_checkable\n>>> 9: \n>>> 10: from evals.prompt.base import OpenAICreateChatPrompt, OpenAICreatePrompt, Prompt\n    11: from evals.record import record_match\n    12: \n    13: logger = logging.getLogger(__name__)\n    14: \n    15: \n    69:         separator: Optional function to check if a character is a separator.\n    70:         options: Optional list of options to match against the sampled response.\n    71: \n    72:     Returns:\n    73:         The matched option or None if no match found.\n>>> 74:     \"\"\"\n>>> 75:     if isinstance(expected, tuple):\n>>> 76:         expected = list(expected)\n>>> 77:     elif not isinstance(expected, list):\n>>> 78:         expected = [expected]\n>>> 79:     if options is None:\n    80:         options = expected\n    81: \n    82:     picked = None\n    83:     for option in options:\n    84:         if not sampled.startswith(option):\n    76:         expected = list(expected)\n    77:     elif not isinstance(expected, list):\n    78:         expected = [expected]\n    79:     if options is None:\n    80:         options = expected\n>>> 81: \n>>> 82:     picked = None\n>>> 83:     for option in options:\n>>> 84:         if not sampled.startswith(option):\n>>> 85:             continue\n>>> 86:         if (\n>>> 87:             separator is not None\n>>> 88:             and len(sampled) > len(option)\n>>> 89:             and not separator(sampled[len(option)])\n>>> 90:         ):\n>>> 91:             continue\n>>> 92:         picked = option\n    93:         break\n    94: \n    95:     result = {\n    96:         \"prompt\": prompt,\n    97:         \"sampled\": sampled,\n    80:         options = expected\n    81: \n    82:     picked = None\n    83:     for option in options:\n    84:         if not sampled.startswith(option):\n>>> 85:             continue\n>>> 86:         if (\n>>> 87:             separator is not None\n>>> 88:             and len(sampled) > len(option)\n>>> 89:             and not separator(sampled[len(option)])\n    90:         ):\n    91:             continue\n    92:         picked = option\n    93:         break\n    94: \n    89:             and not separator(sampled[len(option)])\n    90:         ):\n    91:             continue\n    92:         picked = option\n    93:         break\n>>> 94: \n>>> 95:     result = {\n>>> 96:         \"prompt\": prompt,\n>>> 97:         \"sampled\": sampled,\n>>> 98:         \"options\": options,\n>>> 99:         \"picked\": picked,\n>>> 100:     }\n>>> 101:     match = picked in expected\n>>> 102:     result[\"expected\"] = expected\n>>> 103:     result[\"match\"] = match\n    104:     record_match(match, expected=expected, picked=picked, sampled=sampled, options=options)\n    105:     return picked\n    106: ",
+  "line_numbers": [
+    [
+      9,
+      10
+    ],
+    [
+      74,
+      79
+    ],
+    [
+      81,
+      92
+    ],
+    [
+      85,
+      89
+    ],
+    [
+      94,
+      103
+    ]
+  ],
+  "explanation": "The module itself contains no direct use of inherently dangerous functions (exec/eval, subprocess, OS operations), but it has multiple security-relevant issues: \n\n1) Sensitive Data Exposure: record_and_check_match records the provided prompt and sampled text and passes them to record_match (lines 94-103). Prompts frequently contain secrets or PII; indiscriminately persisting/storing entire prompts or model outputs can leak sensitive info to logs, databases, or analytics backends. The risk depends on how record_match persists data and the environment's access controls.\n\n2) Executing Untrusted Callable: The separator parameter is a callable that will be invoked on a character from sampled (line 88). If separator is supplied by an untrusted party, this allows arbitrary code execution through that callable. The function does not validate or sandbox the callable.\n\n3) Insufficient Input Validation / Matching Logic Weakness: Matching is based on sampled.startswith(option) and an optional one-character separator check (lines 82-92). This is brittle and can be bypassed by crafted model outputs (prefix collisions, partial matches, leading whitespace, unicode confusables). The semantics of separator are underspecified and there's no normalization of sampled/options before comparison (no trimming, canonicalization, case folding), increasing false positives/negatives.\n\n4) Insufficient Error Handling / Information Disclosure: The function does not catch exceptions from separator(sampled[len(option)]) or record_match(...) (lines 85-103). Any exception will propagate to caller and could leak context-sensitive information or crash callers unexpectedly. record_match's behavior is unknown and could raise exceptions or log sensitive data.\n\n5) Third-Party / Internal Dependency Risk: The module imports evals.prompt.base and evals.record (lines 9-10). The security of this module depends on those implementations (e.g., how record_match stores data, whether prompt classes can contain dangerous behavior). If those modules are compromised or buggy, this code inherits that risk.\n\nOverall, these are design/operational security issues (data handling, untrusted-callable execution, validation and error handling) rather than an obvious remote code-execution primitive in the shown code. The true impact depends heavily on runtime context (who can call these functions and what record_match does).",
+  "remediation": [
+    "Sanitize/redact sensitive fields before recording: do not persist raw prompts or model outputs. Implement a configurable redaction policy or allow callers to opt-in to storing raw data.",
+    "Avoid executing untrusted callables: require separator to be a limited enum or pre-defined set of safe functions. If separator must be callable, validate its identity/source or run it in a sandbox/isolate context.",
+    "Normalize inputs before comparison: trim whitespace, normalize unicode, and consider case normalization or stricter matching rules. Document the expected semantics of options and separator.",
+    "Harden error handling: wrap calls to separator(...) and record_match(...) in try/except to handle exceptions gracefully and avoid leaking internal state. Log errors at appropriate levels without including sensitive content.",
+    "Review record_match implementation and storage backends: ensure encrypted storage, access controls, and retention policies. Avoid storing secrets in logs or analytics.",
+    "Add explicit type checks and bounds: verify that sampled is a string and options is an iterable of strings; defensively handle unexpected types to avoid TypeError propagation.",
+    "Document security expectations: state that callers are responsible for authentication/authorization and for not passing untrusted callables or secrets. Consider moving sensitive recording to a separate, audited interface.",
+    "If this function is exposed to untrusted callers, implement authorization checks at the API boundary and/or restrict the API surface."
+  ],
+  "discovered_at": "2025-08-29T11:05:24.728837",
+  "github_url": "https://github.com/openai/evals/blob/main/evals/api.py",
+  "commit_sha": "bbb6b7c728a00e831c8cfe95bbd577cda6c1c1d9",
+  "is_externally_reachable": false,
+  "exploitability_score": 0.2,
+  "attack_vector": "local",
+  "entry_points": [
+    "calls to record_and_check_match(...) anywhere in the evals codebase (e.g., evaluation runners)",
+    "CompletionFn implementations that return model responses passed as `sampled` into record_and_check_match",
+    "Any user code that imports evals.api and calls record_and_check_match directly",
+    "CLI or programmatic evaluation runners that accept input prompts (if present elsewhere in the repo) and call into this function",
+    "evals.record.record_match(...) (downstream sink which may log/record the data)"
+  ],
+  "exploitation_complexity": "medium",
+  "cvss_score": 0.731
+}

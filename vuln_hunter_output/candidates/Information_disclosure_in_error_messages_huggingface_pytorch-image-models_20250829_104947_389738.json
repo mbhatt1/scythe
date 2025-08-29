@@ -1,0 +1,76 @@
+{
+  "repo_name": "huggingface/pytorch-image-models",
+  "file_path": "timm/utils/attention_extract.py",
+  "vulnerability_type": "Information disclosure in error messages",
+  "severity": "medium",
+  "confidence": 0.9,
+  "code_snippet": "    24: \n    25:         Args:\n    26:             model: Instantiated model to extract from.\n    27:             names: List of concrete or wildcard names to extract. Names are nodes for fx and modules for hooks.\n    28:             mode: 'train' or 'eval' model mode.\n>>> 29:             method: 'fx' or 'hook' extraction method.\n    30:             hook_type: 'forward' or 'forward_pre' hooks used.\n    31:             use_regex: Use regex instead of fnmatch\n    32:         \"\"\"\n    33:         super().__init__()\n    34:         assert mode in ('train', 'eval')\n    30:             hook_type: 'forward' or 'forward_pre' hooks used.\n    31:             use_regex: Use regex instead of fnmatch\n    32:         \"\"\"\n    33:         super().__init__()\n    34:         assert mode in ('train', 'eval')\n>>> 35:         if mode == 'train':\n    36:             model = model.train()\n    37:         else:\n    38:             model = model.eval()\n    39: \n    40:         assert method in ('fx', 'hook')\n    38:             model = model.eval()\n    39: \n    40:         assert method in ('fx', 'hook')\n    41:         if method == 'fx':\n    42:             # names are activation node names\n>>> 43:             from timm.models._features_fx import get_graph_node_names, GraphExtractNet\n    44: \n    45:             node_names = get_graph_node_names(model)[0 if mode == 'train' else 1]\n    46:             names = names or self.default_node_names\n    47:             if use_regex:\n    48:                 regexes = [re.compile(r) for r in names]\n    43:             from timm.models._features_fx import get_graph_node_names, GraphExtractNet\n    44: \n    45:             node_names = get_graph_node_names(model)[0 if mode == 'train' else 1]\n    46:             names = names or self.default_node_names\n    47:             if use_regex:\n>>> 48:                 regexes = [re.compile(r) for r in names]\n    49:                 matched = [g for g in node_names if any([r.match(g) for r in regexes])]\n    50:             else:\n    51:                 matched = [g for g in node_names if any([fnmatch.fnmatch(g, n) for n in names])]\n    52:             if not matched:\n    53:                 raise RuntimeError(f'No node names found matching {names}.')\n    49:                 matched = [g for g in node_names if any([r.match(g) for r in regexes])]\n    50:             else:\n    51:                 matched = [g for g in node_names if any([fnmatch.fnmatch(g, n) for n in names])]\n    52:             if not matched:\n    53:                 raise RuntimeError(f'No node names found matching {names}.')\n>>> 54: \n    55:             self.model = GraphExtractNet(model, matched, return_dict=True)\n    56:             self.hooks = None\n    57:         else:\n    58:             # names are module names\n    59:             assert hook_type in ('forward', 'forward_pre')\n    55:             self.model = GraphExtractNet(model, matched, return_dict=True)\n    56:             self.hooks = None\n    57:         else:\n    58:             # names are module names\n    59:             assert hook_type in ('forward', 'forward_pre')\n>>> 60:             from timm.models._features import FeatureHooks\n    61: \n    62:             module_names = [n for n, m in model.named_modules()]\n    63:             names = names or self.default_module_names\n    64:             if use_regex:\n    65:                 regexes = [re.compile(r) for r in names]\n    60:             from timm.models._features import FeatureHooks\n    61: \n    62:             module_names = [n for n, m in model.named_modules()]\n    63:             names = names or self.default_module_names\n    64:             if use_regex:\n>>> 65:                 regexes = [re.compile(r) for r in names]\n    66:                 matched = [m for m in module_names if any([r.match(m) for r in regexes])]\n    67:             else:\n    68:                 matched = [m for m in module_names if any([fnmatch.fnmatch(m, n) for n in names])]\n    69:             if not matched:\n    70:                 raise RuntimeError(f'No module names found matching {names}.')\n    33:         super().__init__()\n    34:         assert mode in ('train', 'eval')\n    35:         if mode == 'train':\n    36:             model = model.train()\n    37:         else:\n>>> 38:             model = model.eval()\n>>> 39: \n>>> 40:         assert method in ('fx', 'hook')\n>>> 41:         if method == 'fx':\n>>> 42:             # names are activation node names\n>>> 43:             from timm.models._features_fx import get_graph_node_names, GraphExtractNet\n>>> 44: \n>>> 45:             node_names = get_graph_node_names(model)[0 if mode == 'train' else 1]\n>>> 46:             names = names or self.default_node_names\n>>> 47:             if use_regex:\n>>> 48:                 regexes = [re.compile(r) for r in names]\n>>> 49:                 matched = [g for g in node_names if any([r.match(g) for r in regexes])]\n>>> 50:             else:\n    51:                 matched = [g for g in node_names if any([fnmatch.fnmatch(g, n) for n in names])]\n    52:             if not matched:\n    53:                 raise RuntimeError(f'No node names found matching {names}.')\n    54: \n    55:             self.model = GraphExtractNet(model, matched, return_dict=True)\n    52:             if not matched:\n    53:                 raise RuntimeError(f'No node names found matching {names}.')\n    54: \n    55:             self.model = GraphExtractNet(model, matched, return_dict=True)\n    56:             self.hooks = None\n>>> 57:         else:\n>>> 58:             # names are module names\n>>> 59:             assert hook_type in ('forward', 'forward_pre')\n>>> 60:             from timm.models._features import FeatureHooks\n>>> 61: \n>>> 62:             module_names = [n for n, m in model.named_modules()]\n>>> 63:             names = names or self.default_module_names\n>>> 64:             if use_regex:\n>>> 65:                 regexes = [re.compile(r) for r in names]\n>>> 66:                 matched = [m for m in module_names if any([r.match(m) for r in regexes])]\n>>> 67:             else:\n>>> 68:                 matched = [m for m in module_names if any([fnmatch.fnmatch(m, n) for n in names])]\n    69:             if not matched:\n    70:                 raise RuntimeError(f'No module names found matching {names}.')\n    71: \n    72:             self.model = model\n    73:             self.hooks = FeatureHooks(matched, model.named_modules(), default_hook_type=hook_type)\n    69:             if not matched:\n    70:                 raise RuntimeError(f'No module names found matching {names}.')\n    71: \n    72:             self.model = model\n    73:             self.hooks = FeatureHooks(matched, model.named_modules(), default_hook_type=hook_type)\n>>> 74: \n>>> 75:         self.names = matched\n>>> 76:         self.mode = mode\n>>> 77:         self.method = method\n>>> 78: \n>>> 79:     def forward(self, x):\n>>> 80:         if self.hooks is not None:\n    81:             self.model(x)\n    82:             output = self.hooks.get_output(device=x.device)\n    83:         else:\n    84:             output = self.model(x)\n    85:         return output",
+  "line_numbers": [
+    [
+      29,
+      29
+    ],
+    [
+      35,
+      35
+    ],
+    [
+      43,
+      43
+    ],
+    [
+      48,
+      48
+    ],
+    [
+      54,
+      54
+    ],
+    [
+      60,
+      60
+    ],
+    [
+      65,
+      65
+    ],
+    [
+      38,
+      50
+    ],
+    [
+      57,
+      68
+    ],
+    [
+      74,
+      80
+    ]
+  ],
+  "explanation": "The AttentionExtract module is primarily a convenience wrapper to extract activations or attention maps from PyTorch models. Several security-relevant issues arise from how inputs and downstream behavior are handled:\n\n1) Use of assert for argument validation: The constructor uses assert statements to validate inputs (mode, method, hook_type). Python assert statements are removed when running with optimizations (python -O), so these checks are not reliable for enforcing API invariants. If assertions are disabled, invalid values can propagate and cause unexpected behavior.\n\n2) ReDoS risk from untrusted regex patterns: If use_regex=True and the 'names' list comes from an untrusted source, those patterns are compiled with re.compile() and used to match many node/module names. Malicious regular expressions can trigger catastrophic backtracking and CPU exhaustion (ReDoS). Python's re module has no builtin timeout to limit catastrophic backtracking.\n\n3) Execution of untrusted model code: The module invokes model-related logic (get_graph_node_names, GraphExtractNet construction, model.named_modules(), constructing FeatureHooks) and executes model(x) in forward(). If the provided model object is untrusted (for example deserialized from an attacker), invoking its methods or forward pass can execute arbitrary Python code and lead to remote code execution or other malicious side effects. This is an inherent risk when executing external model objects.\n\n4) Resource exhaustion / OOM: The forward() method executes the model and may have FeatureHooks store activations returned by hooks. Large inputs or models that produce very large intermediate tensors can exhaust GPU/CPU memory. There is no limit or guard on the number or size of stored activations, nor any automatic detaching/moving to CPU or clearing behavior.\n\n5) Information disclosure in error messages: When no match is found the code raises RuntimeError(f'No node/module names found matching {names}.') which can expose the original pattern(s) provided by callers. In multi-tenant contexts this might leak internal names or patterns if propagated to logs or clients.\n\n6) Memory retention via hooks: FeatureHooks likely stores outputs for later retrieval. If hooks retain references to tensors, sensitive intermediate data (input features, attention maps) could remain in memory longer than intended, increasing both leakage and memory pressure.\n\n7) Reliance on internal timm APIs and dynamic imports: The code imports internal modules (timm.models._features_fx, timm.models._features) and constructs GraphExtractNet/FeatureHooks. These are internal/private APIs and may change between library versions; no version or compatibility checks are performed. This can lead to runtime failures or unexpected behavior if deployed with incompatible timm versions.\n\nTaken together, these issues are not a single immediate remote code execution vulnerability in itself (unless an attacker can provide an arbitrary model or malicious regex), but they create medium-risk attack surfaces (ReDoS, DoS/OOM, data leakage, execution of untrusted code) that should be mitigated depending on deployment context.",
+  "remediation": [
+    "Replace assert-based validation with explicit checks that raise stable exceptions (ValueError/TypeError). E.g. if mode not in ('train','eval'): raise ValueError(...).",
+    "Treat model objects as trusted inputs. If you must accept external models, validate or sandbox them before execution. Do not execute untrusted model code directly in a privileged environment.",
+    "If names patterns may come from untrusted sources, avoid arbitrary regex compilation. Prefer safe matching (literal/fnmatch) or limit pattern length/complexity. If regex is required, consider using the third-party 'regex' module which supports timeouts, or run regex matching in a timeout-limited worker process.",
+    "Limit resource usage: provide options to limit number/size of stored activations, e.g., max_outputs, sample/aggregate activations, or detach + move tensors to CPU immediately. Expose a clear() method to release stored tensors and document that hooks retain data.",
+    "Use torch.no_grad() in evaluation/extraction paths where gradients are not required to avoid unnecessary gradient-related memory retention.",
+    "Sanitize error messages before returning/logging to avoid leaking sensitive internal names or patterns. Log internal details only to secured logs.",
+    "Document and enforce expected versions of third-party libraries (timm, torch). Fail fast with a clear message if incompatible library versions are detected.",
+    "Add explicit type checks for the model argument (isinstance(model, torch.nn.Module)) and fail fast with clear errors if incorrect types are passed.",
+    "Consider providing an access-control or capability mechanism in applications that expose activation extraction to multiple tenants/users so that only authorized code can request internal activations."
+  ],
+  "discovered_at": "2025-08-29T10:49:08.892171",
+  "github_url": "https://github.com/huggingface/pytorch-image-models/blob/main/timm/utils/attention_extract.py",
+  "commit_sha": "e813d42a0d3675383a9514e24d1eeeabc5924d69",
+  "is_externally_reachable": false,
+  "exploitability_score": 0.15,
+  "attack_vector": "local",
+  "entry_points": [
+    "Calling AttentionExtract(...) with an attacker-controlled names argument (AttentionExtract.__init__)",
+    "Any application-level API/endpoint/CLI that accepts names/module patterns from users and constructs AttentionExtract",
+    "Model-serving code that programmatically creates AttentionExtract from untrusted input (e.g., web API that forwards a JSON payload to this constructor)",
+    "Scripts/tools that accept regex/wildcard patterns and pass them through to AttentionExtract (via use_regex=True)"
+  ],
+  "exploitation_complexity": "low",
+  "cvss_score": 0.48450000000000004
+}

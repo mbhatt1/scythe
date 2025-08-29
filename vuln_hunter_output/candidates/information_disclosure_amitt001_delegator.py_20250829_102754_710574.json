@@ -1,0 +1,36 @@
+{
+  "repo_name": "amitt001/delegator.py",
+  "file_path": "setup.py",
+  "vulnerability_type": "information_disclosure",
+  "severity": "low",
+  "confidence": 0.8,
+  "code_snippet": "    18: \n    19: with codecs.open(os.path.join(here, 'README.rst'), encoding='utf-8') as f:\n    20:     long_description = '\\n' + f.read()\n    21: \n    22: \n>>> 23: if sys.argv[-1] == \"publish\":\n>>> 24:     os.system(\"python setup.py sdist bdist_wheel upload\")\n>>> 25:     sys.exit()\n    26: \n    27: required = [\n    28:     'pexpect>=4.1.0'\n    29: ]\n    30: \n    22: \n    23: if sys.argv[-1] == \"publish\":\n    24:     os.system(\"python setup.py sdist bdist_wheel upload\")\n    25:     sys.exit()\n    26: \n>>> 27: required = [\n>>> 28:     'pexpect>=4.1.0'\n>>> 29: ]\n    30: \n    31: setup(\n    32:     name='delegator.py',\n    33:     version='0.1.1',\n    34:     description='Subprocesses for Humans 2.0.',\n    14:     # Python 2\n    15:     from os.path import dirname\n    16: \n    17: here = os.path.abspath(dirname(__file__))\n    18: \n>>> 19: with codecs.open(os.path.join(here, 'README.rst'), encoding='utf-8') as f:\n>>> 20:     long_description = '\\n' + f.read()\n    21: \n    22: \n    23: if sys.argv[-1] == \"publish\":\n    24:     os.system(\"python setup.py sdist bdist_wheel upload\")\n    25:     sys.exit()",
+  "line_numbers": [
+    [
+      23,
+      25
+    ],
+    [
+      27,
+      29
+    ],
+    [
+      19,
+      20
+    ]
+  ],
+  "explanation": "This setup.py is a packaging script and mostly benign, but it contains an unsafe pattern and some supply-chain risks: 1) It executes a shell command via os.system when run with the 'publish' argument (lines 23-25). While the command string is static, using os.system is a risky pattern for running external commands from code because it spawns a shell and can lead to command injection if the string ever becomes influenced by untrusted input. Additionally, the shortcut automatically builds and uploads distributions (the legacy 'upload' target), which is an insecure deployment practice: 'python setup.py upload' is discouraged in favor of Twine because the legacy upload can leak credentials and is not as robust (and may use insecure channels in older toolchains). 2) The file declares an open-ended dependency 'pexpect>=4.1.0' (lines 27-29). Allowing an unbounded minimum version can expose the project to vulnerable versions or to dependency confusion/supply-chain attacks if package names or indices are hijacked. 3) The script reads README.rst from disk (lines 19-20). This is normal, but if an attacker can influence the working directory or the file (e.g., in an automated build environment), it could cause unexpected content to be packaged or expose sensitive information if README contains such data. 4) There is no input validation around sys.argv usage \u2014 the script treats sys.argv[-1] directly (line 23). While typical usage is developer-run, a malicious or misconfigured automation environment could cause unintended behavior. There is no cryptography, authentication, or authorization logic in the script itself. Error handling is minimal but appropriate for a packaging script; the only try/except is to handle cross-Python imports and is fine. Overall the practical risk is low for most use cases, but the patterns present are considered insecure or brittle and should be cleaned up.",
+  "remediation": [
+    "Remove or disable the 'publish' shortcut in setup.py. Do not run packaging upload commands automatically from setup.py.",
+    "If you want a convenience command, implement it in a separate script (not executed at import/build time) and use subprocess.run with a list of args (not os.system) to avoid shell interpretation. Example: subprocess.run(['python', 'setup.py', 'sdist', 'bdist_wheel'], check=True).",
+    "Use twine to upload distributions instead of 'python setup.py upload'. Twine handles credentials more securely and is the recommended tool: e.g., 'python -m twine upload dist/*'.",
+    "Avoid relying on sys.argv in library files; if you need CLI behavior, implement it in a dedicated script or setuptools entry point and validate inputs.",
+    "Pin dependencies more narrowly (e.g., 'pexpect==4.8.0' or a safe range) or use a lockfile to limit supply-chain exposure. Regularly scan dependencies for known vulnerabilities.",
+    "Ensure packaging/build environments do not include secrets in README or other files read by setup tools.",
+    "If you must execute external commands, prefer subprocess.run with explicit arguments and don't pass untrusted strings to the shell.",
+    "Document and require usage of secure build/upload procedures in developer and CI documentation (use TLS, environment variables for credentials, twine, etc.)."
+  ],
+  "discovered_at": "2025-08-29T10:27:54.710503",
+  "github_url": "https://github.com/amitt001/delegator.py/blob/master/setup.py",
+  "commit_sha": "108e6788db144c1afb2b4c4a33833c802676ed16"
+}

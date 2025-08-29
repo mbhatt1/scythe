@@ -1,0 +1,47 @@
+{
+  "repo_name": "holzschu/python3_ios",
+  "file_path": "extraPackages/Pillow-6.0.0/src/PIL/GimpPaletteFile.py",
+  "vulnerability_type": "Denial of Service (resource exhaustion)",
+  "severity": "medium",
+  "confidence": 0.85,
+  "code_snippet": "    27: \n    28:     def __init__(self, fp):\n    29: \n    30:         self.palette = [o8(i)*3 for i in range(256)]\n    31: \n>>> 32:         if fp.readline()[:12] != b\"GIMP Palette\":\n>>> 33:             raise SyntaxError(\"not a GIMP palette file\")\n    34: \n    35:         for i in range(256):\n    36: \n    37:             s = fp.readline()\n    38:             if not s:\n    32:         if fp.readline()[:12] != b\"GIMP Palette\":\n    33:             raise SyntaxError(\"not a GIMP palette file\")\n    34: \n    35:         for i in range(256):\n    36: \n>>> 37:             s = fp.readline()\n>>> 38:             if not s:\n>>> 39:                 break\n>>> 40: \n>>> 41:             # skip fields and comment lines\n>>> 42:             if re.match(br\"\\w+:|#\", s):\n>>> 43:                 continue\n>>> 44:             if len(s) > 100:\n>>> 45:                 raise SyntaxError(\"bad palette file\")\n    46: \n    47:             v = tuple(map(int, s.split()[:3]))\n    48:             if len(v) != 3:\n    49:                 raise ValueError(\"bad palette entry\")\n    50: \n    42:             if re.match(br\"\\w+:|#\", s):\n    43:                 continue\n    44:             if len(s) > 100:\n    45:                 raise SyntaxError(\"bad palette file\")\n    46: \n>>> 47:             v = tuple(map(int, s.split()[:3]))\n>>> 48:             if len(v) != 3:\n>>> 49:                 raise ValueError(\"bad palette entry\")\n>>> 50: \n>>> 51:             self.palette[i] = o8(v[0]) + o8(v[1]) + o8(v[2])\n    52: \n    53:         self.palette = b\"\".join(self.palette)\n    54: \n    55:     def getpalette(self):\n    56: ",
+  "line_numbers": [
+    [
+      32,
+      33
+    ],
+    [
+      37,
+      45
+    ],
+    [
+      47,
+      51
+    ]
+  ],
+  "explanation": "The parser reads arbitrary-length lines from an untrusted file with no upper bound on the first/header line (fp.readline() without a size limit). An attacker can supply a file with an extremely long first line (or very long comment/field lines) to force the process to allocate large amounts of memory, causing resource exhaustion and a DoS. Additionally, numeric fields parsed via tuple(map(int, ...)) are not validated for range (expected 0..255). If values are out of range or non-numeric values are supplied, int(...) or the subsequent o8(...) calls may raise exceptions (ValueError), which bubble up and can crash callers that do not expect them. The code also skips very long lines only when they match the regex for 'fields and comment lines' (re.match(br\"\\w+:|#\", s) -> continue), meaning very long comment/field lines are allowed through, which both bypasses the len(s) > 100 check and still require allocation by readline(). There are no dangerous code-execution APIs used (no eval/exec/os.system) and no cryptographic/auth components to inspect here, but the lack of defensive checks makes the parser fragile when exposed to untrusted files.",
+  "remediation": [
+    "Limit how much is read at once: use fp.readline(max_length) or read a small chunk and verify the header without reading an unlimited line (e.g., read up to 1024 bytes for the header and ensure it starts with the expected magic).",
+    "Enforce a maximum per-line length before committing large allocations. For example, call fp.readline(MAX_LINE_LEN + 1) and reject if the returned line length > MAX_LINE_LEN.",
+    "Wrap the numeric parsing in try/except and return a controlled error instead of allowing exceptions to propagate. E.g., catch ValueError from int() and raise a specific SyntaxError/IOError to the caller.",
+    "Validate numeric ranges explicitly (0 <= value <= 255) before feeding values to o8(). If values are out of range, handle gracefully (reject the file or clamp/normalize as appropriate for the application).",
+    "Avoid skipping the length check for comment/field lines; perform length checks before the re.match/continue or apply the same length limits to those lines as well.",
+    "Consider using a streaming/iterative parse approach that enforces both overall and per-record size limits (e.g., limit total number of bytes read while parsing one palette file).",
+    "Upgrade to a maintained Pillow release if this is an old vendored copy; newer versions may contain fixes and hardened parsers."
+  ],
+  "discovered_at": "2025-08-29T10:50:06.944445",
+  "github_url": "https://github.com/holzschu/python3_ios/blob/master/extraPackages/Pillow-6.0.0/src/PIL/GimpPaletteFile.py",
+  "commit_sha": "0ee8999880bcfe24a7efdfbd820bf8d3ad1dd5ac",
+  "is_externally_reachable": true,
+  "exploitability_score": 0.6,
+  "attack_vector": "network",
+  "entry_points": [
+    "PIL.GimpPaletteFile(fp) -- constructor called with a file-like object",
+    "Pillow high-level APIs that open .gpl palette files (e.g. ImagePalette / any Image.open() path that dispatches to the GIMP palette plugin)",
+    "Any application code that directly loads/parses .gpl files from user-supplied uploads (HTTP file upload endpoints, APIs, webhooks)",
+    "CLI tools or scripts that call into Pillow to read palette files from filesystem paths provided by users",
+    "Any library consumers that pass attacker-controlled file-like objects (sockets, pipes) into the GimpPaletteFile API"
+  ],
+  "exploitation_complexity": "low",
+  "cvss_score": 3.1266
+}

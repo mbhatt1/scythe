@@ -1,0 +1,61 @@
+{
+  "repo_name": "ika-rwth-aachen/docker-run",
+  "file_path": "docker-run-cli/src/docker_run/utils.py",
+  "vulnerability_type": "Insecure logging",
+  "severity": "high",
+  "confidence": 0.9,
+  "code_snippet": "    2: import subprocess\n    3: import sys\n    4: from typing import Tuple\n    5: \n    6: \n>>> 7: def log(msg: str, *args, **kwargs):\n>>> 8:     \"\"\"Log message to stderr.\n>>> 9:     Args:\n>>> 10:         msg (str): log message\n>>> 11:     \"\"\"\n>>> 12: \n>>> 13:     print(msg, file=sys.stderr, *args, **kwargs)\n    14: \n    15: \n    16: def runCommand(cmd: str, *args, **kwargs) -> Tuple[str, str]:\n    17:     \"\"\"Execute system command.\n    18: \n    11:     \"\"\"\n    12: \n    13:     print(msg, file=sys.stderr, *args, **kwargs)\n    14: \n    15: \n>>> 16: def runCommand(cmd: str, *args, **kwargs) -> Tuple[str, str]:\n>>> 17:     \"\"\"Execute system command.\n>>> 18: \n>>> 19:     Args:\n>>> 20:         cmd (str): system command\n>>> 21: \n>>> 22:     Returns:\n>>> 23:         Tuple[str, str]: stdout, stderr output\n>>> 24:     \"\"\"\n>>> 25: \n>>> 26:     try:\n>>> 27:         output = subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=True, *args, **kwargs)\n>>> 28:     except subprocess.CalledProcessError as exc:\n>>> 29:         raise RuntimeError(f\"System command '{cmd}' failed: {exc.stderr.decode()}\")\n>>> 30: \n>>> 31:     return output.stdout.decode(), output.stderr.decode()\n    32: \n    33: \n    34: def validDockerContainerName(name: str) -> str:\n    35:     \"\"\"Cleans a string such that it is a valid Docker container name.\n    36: \n    22:     Returns:\n    23:         Tuple[str, str]: stdout, stderr output\n    24:     \"\"\"\n    25: \n    26:     try:\n>>> 27:         output = subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=True, *args, **kwargs)\n    28:     except subprocess.CalledProcessError as exc:\n    29:         raise RuntimeError(f\"System command '{cmd}' failed: {exc.stderr.decode()}\")\n    30: \n    31:     return output.stdout.decode(), output.stderr.decode()\n    32: \n    23:         Tuple[str, str]: stdout, stderr output\n    24:     \"\"\"\n    25: \n    26:     try:\n    27:         output = subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=True, *args, **kwargs)\n>>> 28:     except subprocess.CalledProcessError as exc:\n>>> 29:         raise RuntimeError(f\"System command '{cmd}' failed: {exc.stderr.decode()}\")\n    30: \n    31:     return output.stdout.decode(), output.stderr.decode()\n    32: \n    33: \n    34: def validDockerContainerName(name: str) -> str:\n    29:         raise RuntimeError(f\"System command '{cmd}' failed: {exc.stderr.decode()}\")\n    30: \n    31:     return output.stdout.decode(), output.stderr.decode()\n    32: \n    33: \n>>> 34: def validDockerContainerName(name: str) -> str:\n>>> 35:     \"\"\"Cleans a string such that it is a valid Docker container name.\n>>> 36: \n>>> 37:     [a-zA-Z0-9][a-zA-Z0-9_.-]\n>>> 38: \n>>> 39:     Args:\n>>> 40:         name (str): raw name\n>>> 41: \n>>> 42:     Returns:\n>>> 43:         str: valid container name\n>>> 44:     \"\"\"\n>>> 45:     \n>>> 46:     name = re.sub('[^a-zA-Z0-9_.-]', '-', name)\n>>> 47:     name = re.sub('^[^a-zA-Z0-9]+', '', name)\n>>> 48:     \n>>> 49:     return name\n    50: \n    41: \n    42:     Returns:\n    43:         str: valid container name\n    44:     \"\"\"\n    45:     \n>>> 46:     name = re.sub('[^a-zA-Z0-9_.-]', '-', name)\n>>> 47:     name = re.sub('^[^a-zA-Z0-9]+', '', name)\n    48:     \n    49:     return name\n    50: ",
+  "line_numbers": [
+    [
+      7,
+      13
+    ],
+    [
+      16,
+      31
+    ],
+    [
+      27,
+      27
+    ],
+    [
+      28,
+      29
+    ],
+    [
+      34,
+      49
+    ],
+    [
+      46,
+      47
+    ]
+  ],
+  "explanation": "The utility exposes a function runCommand(cmd: str) that directly invokes subprocess.run with shell=True while accepting a string command. This is a high-risk pattern because if untrusted input can reach cmd it enables arbitrary OS command execution (command injection). The code does not enforce argument tokenization or safe quoting, nor does it mandate a whitelist of allowed commands. The only input sanitization present is validDockerContainerName(), but that function is limited: it replaces invalid characters with '-' and strips leading non-alphanumerics but does not enforce non-empty result, length limits, or a strict whitelist; depending on how the returned name is used to build shell commands, injection may still be possible if an attacker can control other parts of the command string. The error handling leaks subprocess stderr directly into the RuntimeError message (exc.stderr.decode()), which can reveal sensitive system or application information. Logging uses print to stderr which may also produce sensitive output. Other controls such as authentication/authorization and cryptographic protections are absent (not applicable in this small module), and third-party dependency risk is low (standard library only) but doesn\u2019t mitigate the core issues.",
+  "remediation": [
+    "Avoid shell=True. Invoke subprocess.run with a sequence (list) of arguments and shell=False. Example: subprocess.run([\"docker\", \"run\", \"...\"], check=True, ...).",
+    "If shell=True is absolutely required, sanitize and strictly quote any user-derived values with shlex.quote() and/or use a strict whitelist of allowed commands and arguments.",
+    "Do not interpolate or concatenate untrusted input into a shell command. Use argument lists or an API that avoids the shell.",
+    "Harden validDockerContainerName: enforce a deterministic whitelist (e.g. allow only lowercase alphanumerics and limited set of separators), enforce non-empty output and length limits, and return a validation error when input cannot be normalized to a safe name.",
+    "Do not include raw subprocess stderr or stdout in exceptions or logs. Log sanitized error messages and provide an opaque error code to callers. If you need to return stderr for debugging, restrict this to debug mode or authenticated administrators.",
+    "Replace print-based logging with the standard logging module and ensure logs do not contain secrets; set appropriate log levels and access controls.",
+    "Add input validation at the boundaries (where cmd or container name originates) with strict whitelists and reject suspicious inputs early.",
+    "Consider unit/integration tests that attempt injection patterns to ensure hardening is effective.",
+    "Document callers of runCommand and ensure they cannot pass untrusted user input directly into cmd without sanitization or quoting."
+  ],
+  "discovered_at": "2025-08-29T10:41:55.819680",
+  "github_url": "https://github.com/ika-rwth-aachen/docker-run/blob/main/docker-run-cli/src/docker_run/utils.py",
+  "commit_sha": "c75122d0b116df76bb633a6ee58f9211e76afe9e",
+  "is_externally_reachable": true,
+  "exploitability_score": 0.7,
+  "attack_vector": "local",
+  "entry_points": [
+    "CLI arguments (e.g. values derived from sys.argv in the CLI entrypoint that call runCommand or log)",
+    "Environment variables that the CLI or calling code reads and passes to runCommand/log",
+    "Files or stdin content read by the CLI and used to build cmd or messages passed to log/runCommand",
+    "Public API calls if this module is imported as a library: runCommand(cmd), log(msg), validDockerContainerName(name)",
+    "Any higher-level wrapper (service/daemon) that accepts network input and uses runCommand/log internally (indirect/network entry via calling code)"
+  ],
+  "exploitation_complexity": "low",
+  "cvss_score": 3.1788749999999997
+}

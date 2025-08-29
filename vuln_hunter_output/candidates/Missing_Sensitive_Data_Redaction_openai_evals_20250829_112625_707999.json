@@ -1,0 +1,40 @@
+{
+  "repo_name": "openai/evals",
+  "file_path": "evals/registry/data/word_association/corpus_tools/logger_config.py",
+  "vulnerability_type": "Missing Sensitive Data Redaction",
+  "severity": "low",
+  "confidence": 0.9,
+  "code_snippet": ">>> 1: import logging\n>>> 2: \n>>> 3: # Create a logger object\n>>> 4: logger = logging.getLogger(\"basic_logger\")\n>>> 5: logger.setLevel(logging.DEBUG)\n>>> 6: \n>>> 7: # Create a console handler\n>>> 8: console_handler = logging.StreamHandler()\n>>> 9: console_handler.setLevel(logging.INFO)\n>>> 10: \n>>> 11: formatter = logging.Formatter(\"%(asctime)s - %(levelname)s - %(message)s\")\n>>> 12: console_handler.setFormatter(formatter)\n>>> 13: logger.addHandler(console_handler)\n>>> 14: ",
+  "line_numbers": [
+    [
+      1,
+      15
+    ]
+  ],
+  "explanation": "This module configures a logger and a console handler using Python's standard logging library. While there is no direct vulnerability such as SQL injection or remote code execution in the code shown, the configuration as written can lead to security issues in real deployments: logs written to the console may expose sensitive information (secrets, PII) if calling code logs them. The code does not implement any filtering or redaction of sensitive fields, nor does it sanitize messages to mitigate log injection (e.g., newline/message forging). The logger is set to DEBUG while the console handler is INFO (potentially confusing) and propagation is not disabled, which can cause duplicated logs or unexpected output if other handlers/roots are configured. No file permissions, rotation, or persistence controls are configured; writing logs to console can leak data in environments where stdout is captured (containers, CI). Finally, there is no explicit handling to prevent accidental usage of this logger in production with overly verbose levels.",
+  "remediation": [
+    "Avoid logging secrets or PII. Audit code paths that call this logger and ensure secrets are never passed into log messages.",
+    "Add a logging Filter that redacts or masks known sensitive fields (API keys, passwords, tokens) before they reach handlers.",
+    "Sanitize log messages to mitigate log injection: strip or escape control characters and newlines in user-controlled content.",
+    "Set logger.propagate = False to avoid duplicate log records if other handlers exist on root logger.",
+    "Do not enable DEBUG logging in production. Control log level via configuration or environment variables and document defaults.",
+    "Use appropriate handlers for production: RotatingFileHandler or other persistent handlers with secure file permissions, and ensure log rotation/retention is configured.",
+    "Consider structured logging (JSON) and a centralized log management solution with access controls and retention policies.",
+    "Configure different handlers for different environments (e.g., disable console output in production or send to secure log aggregator).",
+    "Use logging configuration files or dictConfig to manage complex setups rather than ad-hoc module-level configuration to avoid accidental reconfiguration.",
+    "If needed, explicitly set formatter to include relevant contextual information (e.g., process id) and disable propagation if you want an isolated logger."
+  ],
+  "discovered_at": "2025-08-29T11:26:06.073122",
+  "github_url": "https://github.com/openai/evals/blob/main/evals/registry/data/word_association/corpus_tools/logger_config.py",
+  "commit_sha": "e2fc9431558dd2ddb903fc48c5a0e12f596fd6d5",
+  "is_externally_reachable": false,
+  "exploitability_score": 0.1,
+  "attack_vector": "local",
+  "entry_points": [
+    "Import of this module (evals.registry.data.word_association.corpus_tools.logger_config) by any runtime component",
+    "Any application code that calls logger.debug/info/warning/error with user-controlled data (e.g., HTTP handlers, CLI handlers, job processors) after this logger is configured",
+    "Any ingestion of external data that is later forwarded to the logger: HTTP request payloads, API parameters, webhook bodies, files read from disk, environment variables, command-line arguments, stdin"
+  ],
+  "exploitation_complexity": "medium",
+  "cvss_score": 0.396375
+}

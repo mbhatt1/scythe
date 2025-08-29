@@ -1,0 +1,68 @@
+{
+  "repo_name": "cs01/pygdbmi",
+  "file_path": "noxfile.py",
+  "vulnerability_type": "Unsafe external command execution (operational/abuse risk)",
+  "severity": "medium",
+  "confidence": 0.9,
+  "code_snippet": "    10: nox.options.reuse_existing_virtualenvs = True\n    11: \n    12: \n    13: # Run tests with (at least) the oldest and newest versions we support.\n    14: # If these are modified, also modify .github/workflows/tests.yml and the list of supported versions\n>>> 15: # in setup.py.\n>>> 16: @nox.session(python=[\"3.7\", \"3.10\"])\n>>> 17: def tests(session: Session) -> None:\n    18:     session.install(\".\", \"pytest\")\n    19:     session.run(\"pytest\", *session.posargs)\n    20: \n    21: \n    22: LINTED_PATHS = {\n    31: \n    32: ISORT_OPTIONS = [\"--profile\", \"black\", \"--lines-after-imports\", \"2\"]\n    33: \n    34: \n    35: # `format` is a builtin so the function is named differently.\n>>> 36: @nox.session(name=\"format\")\n>>> 37: def format_(session: Session) -> None:\n>>> 38:     \"\"\"Re-format all Python source files or, if positionals are passed, only the\n>>> 39:     specified files.\"\"\"\n>>> 40:     files = LINTED_PATHS\n>>> 41:     if session.posargs:\n>>> 42:         # Only use positional arguments which are linted files.\n>>> 43:         files = files & {str(Path(f).resolve()) for f in session.posargs}\n>>> 44: \n    45:     session.install(\"isort\", \"black\", \"flake8\", \"mypy\", \"check-manifest\")\n    46:     session.run(\"isort\", *ISORT_OPTIONS, *files)\n    47:     session.run(\"black\", *files)\n    48: \n    49: \n    43:         files = files & {str(Path(f).resolve()) for f in session.posargs}\n    44: \n    45:     session.install(\"isort\", \"black\", \"flake8\", \"mypy\", \"check-manifest\")\n    46:     session.run(\"isort\", *ISORT_OPTIONS, *files)\n    47:     session.run(\"black\", *files)\n>>> 48: \n>>> 49: \n>>> 50: @nox.session()\n>>> 51: def lint(session: Session) -> None:\n>>> 52:     session.install(\n>>> 53:         # Packages needed as they are used directly.\n>>> 54:         \"black\",\n>>> 55:         \"check-manifest\",\n>>> 56:         \"flake8\",\n>>> 57:         \"isort\",\n>>> 58:         \"mypy\",\n>>> 59:         # Packages needed to provide types for mypy.\n>>> 60:         \"nox\",\n>>> 61:         \"pytest\",\n>>> 62:     )\n>>> 63:     session.run(\"isort\", \"--check-only\", *ISORT_OPTIONS, *LINTED_PATHS)\n>>> 64:     session.run(\"black\", \"--check\", *LINTED_PATHS)\n>>> 65:     session.run(\"flake8\", *LINTED_PATHS)\n>>> 66:     session.run(\"mypy\", *LINTED_PATHS)\n    67:     session.run(\"check-manifest\")\n    68:     session.run(\"python\", \"setup.py\", \"check\", \"--metadata\", \"--strict\")\n    69: \n    70: \n    71: def install_mkdoc_dependencies(session: Session) -> None:\n    63:     session.run(\"isort\", \"--check-only\", *ISORT_OPTIONS, *LINTED_PATHS)\n    64:     session.run(\"black\", \"--check\", *LINTED_PATHS)\n    65:     session.run(\"flake8\", *LINTED_PATHS)\n    66:     session.run(\"mypy\", *LINTED_PATHS)\n    67:     session.run(\"check-manifest\")\n>>> 68:     session.run(\"python\", \"setup.py\", \"check\", \"--metadata\", \"--strict\")\n>>> 69: \n>>> 70: \n>>> 71: def install_mkdoc_dependencies(session: Session) -> None:\n>>> 72:     session.install(\"-r\", \"mkdoc_requirements.txt\")\n>>> 73: \n>>> 74: \n>>> 75: @nox.session\n>>> 76: def docs(session: Session) -> None:\n    77:     install_mkdoc_dependencies(session)\n    78:     session.run(\"mkdocs\", \"build\")\n    79: \n    80: \n    81: @nox.session\n    73: \n    74: \n    75: @nox.session\n    76: def docs(session: Session) -> None:\n    77:     install_mkdoc_dependencies(session)\n>>> 78:     session.run(\"mkdocs\", \"build\")\n>>> 79: \n>>> 80: \n>>> 81: @nox.session\n>>> 82: def serve_docs(session: Session) -> None:\n>>> 83:     install_mkdoc_dependencies(session)\n>>> 84:     session.run(\"mkdocs\", \"serve\")\n>>> 85: \n>>> 86: \n>>> 87: @nox.session\n    88: def publish_docs(session: Session) -> None:\n    89:     install_mkdoc_dependencies(session)\n    90:     session.run(\"mkdocs\", \"gh-deploy\")\n    91: \n    92: \n    85: \n    86: \n    87: @nox.session\n    88: def publish_docs(session: Session) -> None:\n    89:     install_mkdoc_dependencies(session)\n>>> 90:     session.run(\"mkdocs\", \"gh-deploy\")\n>>> 91: \n>>> 92: \n>>> 93: @nox.session(python=\"3.7\")\n>>> 94: def build(session: Session) -> None:\n>>> 95:     session.install(\"setuptools\", \"wheel\", \"twine\")\n>>> 96:     shutil.rmtree(\"dist\", ignore_errors=True)\n    97:     shutil.rmtree(\"build\", ignore_errors=True)\n    98:     session.run(\"python\", \"setup.py\", \"--quiet\", \"sdist\", \"bdist_wheel\")\n    99:     session.run(\"twine\", \"check\", \"dist/*\")\n    100: \n    101: \n    94: def build(session: Session) -> None:\n    95:     session.install(\"setuptools\", \"wheel\", \"twine\")\n    96:     shutil.rmtree(\"dist\", ignore_errors=True)\n    97:     shutil.rmtree(\"build\", ignore_errors=True)\n    98:     session.run(\"python\", \"setup.py\", \"--quiet\", \"sdist\", \"bdist_wheel\")\n>>> 99:     session.run(\"twine\", \"check\", \"dist/*\")\n>>> 100: \n>>> 101: \n>>> 102: @nox.session(python=\"3.7\")\n>>> 103: def publish(session: Session) -> None:\n>>> 104:     build(session)\n    105:     print(\"REMINDER: Has the changelog been updated?\")\n    106:     session.run(\"python\", \"-m\", \"twine\", \"upload\", \"dist/*\")\n    107:     publish_docs(session)\n    108: ",
+  "line_numbers": [
+    [
+      15,
+      17
+    ],
+    [
+      36,
+      44
+    ],
+    [
+      48,
+      66
+    ],
+    [
+      68,
+      76
+    ],
+    [
+      78,
+      87
+    ],
+    [
+      90,
+      96
+    ],
+    [
+      99,
+      104
+    ]
+  ],
+  "explanation": "This nox configuration is a development/build orchestration script rather than a service. It does not contain classic application-layer vulnerabilities (SQLi, XSS, etc.), but it uses multiple operations that create operational security risks if used in CI or with untrusted inputs: \n\n- External command execution: The script repeatedly invokes external tools through session.run (pytest, isort, black, mkdocs, twine, python setup.py, etc.). These spawn subprocesses and run third-party tooling. While nox/session.run typically executes commands without a shell (reducing classical shell-injection risk), passing untrusted or malformed arguments (via session.posargs) can still cause unintended commands to run or cause tools to perform actions (e.g., deletion, uploading) that are harmful in a CI context. See tests() at line 15-17 where session.posargs are forwarded directly to pytest.\n\n- Unvalidated positional arguments: tests(session) forwards session.posargs directly to pytest (lines 15-17). Although nox generally runs commands as argument lists (not via a shell), posargs are unvalidated and can alter the behavior of invoked tools in undesirable ways. The format task does filter posargs against LINTED_PATHS (lines 36-44), but tests() does not.\n\n- Credentials exposure / secrets misuse: The publish(session) function runs `python -m twine upload dist/*` (line 103). Twine consumes credentials from environment variables, keyring, or interactive prompt. If used in CI without proper secret handling, credentials can leak, be accidentally exposed in logs, or be used to push packages to public repositories. Similarly, publish_docs uses mkdocs gh-deploy (line 87), which relies on git authentication and can leak tokens if misconfigured.\n\n- Dependency supply-chain risk and arbitrary code execution during builds: The script installs packages from requirements and from local/project sources (session.install calls on lines 16, 42, 49-58, 68-69, 92). Running pip install / building source distributions (session.run('python', 'setup.py', 'sdist', 'bdist_wheel') lines 95) causes execution of package build scripts (setup.py / PEP517 build backends), which can run arbitrary code. Installing unpinned or remote dependencies (including from requirements files) creates typical supply-chain risks.\n\n- Information disclosure via logs: Many invoked tools may echo metadata, environment variables or stack traces to standard output. Running these in a CI environment with sensitive environment variables (tokens, keys) risks accidental disclosure unless logs are scrubbed and secrets are masked.\n\n- Other minor concerns: shutil.rmtree usage is safe here because paths are static, but recursive deletion operations can be dangerous if changed to use dynamic inputs. There is no cryptography used in the script, so no direct crypto misuse.\n\nOverall, these are operational and supply-chain risks rather than code-level vulnerabilities in the Python logic itself. The highest-impact issues are inadvertent package publication (twine), credential leakage, and installing untrusted dependencies or building packages that execute arbitrary code.",
+  "remediation": [
+    "Validate and restrict session.posargs before forwarding to session.run. For tests(), only allow a safe subset of pytest CLI options or filter args to known-good options. Example: explicitly accept only file paths that are within the repository and known pytest flags.",
+    "Avoid automated, unaudited twine uploads. Require an explicit manual approval step for publishing, or gate publish(session) behind an environment variable/flag and verify the CI job is protected (e.g., protected branch, manual workflow).",
+    "Do not print or log secrets. Configure CI to mask keys, avoid exposing TWINE_PASSWORD or similar in logs, and prefer uploading with ephemeral tokens stored in CI secret stores or using repository-based deploy tokens with least privilege.",
+    "Pin third-party dependencies and use hash checking (pip --require-hashes) or a lockfile to reduce supply-chain risks. Regularly run dependency scanning and vulnerability scanners on dependencies.",
+    "Use build isolation and verification for packaging steps. Consider using modern build tools (pep517 backend like 'build' module) and verify artifacts before upload (e.g., inspect sdist/wheel contents).",
+    "When installing requirements from files (mkdoc_requirements.txt), ensure that file is from the repository and vetted. Consider using a pinned requirements file with hashes for reproducible and verified installs.",
+    "For mkdocs serve / gh-deploy, ensure serve is bound to localhost when used in development, and gh-deploy authentication tokens are stored securely. Consider using site-build-only workflows that do not directly perform deploys from arbitrary environments.",
+    "Add explicit error handling and clearer logging when running critical commands (build/publish) so failures don't leak sensitive info and so the operator can audit actions.",
+    "Limit filesystem destructive operations to known paths and avoid rmtree on interpolated paths. Keep ignore_errors only if you explicitly intend to ignore failures, otherwise handle exceptions.",
+    "Add comments / README for maintainers explaining the security implications of publish/push tasks and which CI contexts are safe to run them in."
+  ],
+  "discovered_at": "2025-08-29T10:51:36.099963",
+  "github_url": "https://github.com/cs01/pygdbmi/blob/master/noxfile.py",
+  "commit_sha": "71d5d448223d525da6d200818c9b57f050092e75",
+  "is_externally_reachable": false,
+  "exploitability_score": 0.2,
+  "attack_vector": "local",
+  "entry_points": [
+    "nox CLI: invoking nox sessions (any session) \u2014 general entrypoint to run code in this file",
+    "session.posargs -> tests(session): passed directly to pytest via session.run('pytest', *session.posargs)",
+    "session.posargs -> format(session): filtered and resolved against LINTED_PATHS before being passed to isort/black",
+    "LINTED_PATHS -> session.run('isort'|'black'|others): file paths collected from the repository are used as arguments",
+    "session.install('-r', 'mkdoc_requirements.txt'): installs packages listed in requirements (can run arbitrary code during package install)",
+    "session.run('python', 'setup.py', ...'): runs setup.py in the repository (arbitrary python executed when building/checking)",
+    "session.run('python', '-m', 'twine', 'upload', 'dist/*') and session.run('mkdocs', 'gh-deploy'): operations that may use credentials and interact with external services"
+  ],
+  "exploitation_complexity": "medium",
+  "cvss_score": 0.774
+}

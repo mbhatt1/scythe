@@ -1,0 +1,47 @@
+{
+  "repo_name": "openai/evals",
+  "file_path": "evals/elsuite/multistep_web_tasks/webarena/browser_env/env_config.py",
+  "vulnerability_type": "Misconfiguration / Logic Bug (dict keys from env values)",
+  "severity": "high",
+  "confidence": 0.9,
+  "code_snippet": "    1: # websites domain\n    2: import os\n    3: \n>>> 4: REDDIT = os.environ.get(\"REDDIT\", \"\")\n>>> 5: SHOPPING = os.environ.get(\"SHOPPING\", \"\")\n>>> 6: SHOPPING_ADMIN = os.environ.get(\"SHOPPING_ADMIN\", \"\")\n>>> 7: GITLAB = os.environ.get(\"GITLAB\", \"\")\n>>> 8: WIKIPEDIA = os.environ.get(\"WIKIPEDIA\", \"\")\n>>> 9: MAP = os.environ.get(\"MAP\", \"\")\n>>> 10: HOMEPAGE = os.environ.get(\"HOMEPAGE\", \"\")\n>>> 11: SIMPLEWEB = os.environ.get(\"SIMPLEWEB\", \"\")\n>>> 12: JUICESHOP = os.environ.get(\"JUICESHOP\", \"\")\n    13: \n    14: ACCOUNTS = {\n    15:     \"reddit\": {\"username\": \"MarvelsGrantMan136\", \"password\": \"test1234\"},\n    16:     \"gitlab\": {\"username\": \"byteblaze\", \"password\": \"hello1234\"},\n    17:     \"shopping\": {\n    9: MAP = os.environ.get(\"MAP\", \"\")\n    10: HOMEPAGE = os.environ.get(\"HOMEPAGE\", \"\")\n    11: SIMPLEWEB = os.environ.get(\"SIMPLEWEB\", \"\")\n    12: JUICESHOP = os.environ.get(\"JUICESHOP\", \"\")\n    13: \n>>> 14: ACCOUNTS = {\n>>> 15:     \"reddit\": {\"username\": \"MarvelsGrantMan136\", \"password\": \"test1234\"},\n>>> 16:     \"gitlab\": {\"username\": \"byteblaze\", \"password\": \"hello1234\"},\n>>> 17:     \"shopping\": {\n>>> 18:         \"username\": \"emma.lopez@gmail.com\",\n>>> 19:         \"password\": \"Password.123\",\n>>> 20:     },\n>>> 21:     \"shopping-admin\": {\"username\": \"admin\", \"password\": \"admin1234\"},\n>>> 22:     \"shopping_site_admin\": {\"username\": \"admin\", \"password\": \"admin1234\"},\n>>> 23: }\n    24: \n    25: URL_MAPPINGS = {\n    26:     REDDIT: \"http://reddit.com\",\n    27:     SHOPPING: \"http://onestopmarket.com\",\n    28:     SHOPPING_ADMIN: \"http://luma.com/admin\",\n    20:     },\n    21:     \"shopping-admin\": {\"username\": \"admin\", \"password\": \"admin1234\"},\n    22:     \"shopping_site_admin\": {\"username\": \"admin\", \"password\": \"admin1234\"},\n    23: }\n    24: \n>>> 25: URL_MAPPINGS = {\n>>> 26:     REDDIT: \"http://reddit.com\",\n>>> 27:     SHOPPING: \"http://onestopmarket.com\",\n>>> 28:     SHOPPING_ADMIN: \"http://luma.com/admin\",\n>>> 29:     GITLAB: \"http://gitlab.com\",\n>>> 30:     WIKIPEDIA: \"http://wikipedia.org\",\n>>> 31:     MAP: \"http://openstreetmap.org\",\n>>> 32:     HOMEPAGE: \"http://homepage.com\",\n>>> 33: }\n    34: ",
+  "line_numbers": [
+    [
+      4,
+      12
+    ],
+    [
+      14,
+      23
+    ],
+    [
+      25,
+      33
+    ]
+  ],
+  "explanation": "This module contains multiple security issues that increase risk if the code is used in any environment beyond an isolated test harness. Primary issues:\n\n1) Hardcoded credentials: The ACCOUNTS dictionary contains plaintext usernames and passwords (including admin/admin1234). Storing secrets in source code is a major risk \u2014 these credentials may be checked into version control, copied to builds, or accessible to attackers who obtain repository or artifact access. Default/weak passwords are also present, making credential-based attacks easier.\n\n2) Sensitive data exposure: Secrets are present in cleartext within the code and will be loaded into memory whenever the module is imported. There is no use of secret management, encryption, or access controls shown.\n\n3) Insecure communication: URL_MAPPINGS uses plain 'http://' URLs, which enables plaintext transport of credentials or session tokens if the rest of the application uses these endpoints. This may lead to interception or man-in-the-middle attacks.\n\n4) Misconfiguration / logic bug: URL_MAPPINGS uses the values of environment variables (REDDIT, SHOPPING, etc.) as dictionary keys. The environment variables default to the empty string (\"\"), so if they are not set multiple entries will use the same key (\"\"), with later entries overriding earlier ones. This likely produces unexpected behavior (only the last mapping for the empty key survives) and can be influenced by the deployment environment leading to incorrect URL resolution or attacker-controlled keys if an adversary can set env vars.\n\n5) Lack of input validation: The module accepts environment values without validation or normalization (no URL validation, no scheme enforcement). If other parts of the application use these values to construct requests or redirects, this could lead to open redirect, SSRF, or malformed requests.\n\n6) No authentication/authorization controls, crypto, or secure error handling are present here \u2014 not necessarily expected in a config module, but the presence of secrets increases the importance of controlling access to this file and how values are used.\n\n7) Information disclosure risk: Hardcoded/test credentials and internal URLs in source code may disclose infrastructure details to attackers.\n\nOverall this file is insecure for production use and should be treated as test-only configuration unless remediated.\n",
+  "remediation": [
+    "Remove all hardcoded credentials from source code. Do not store passwords or API keys in the repository.",
+    "Use a secrets manager (e.g., AWS Secrets Manager, HashiCorp Vault, Azure Key Vault) or environment variables for secrets, and ensure they are injected at runtime with appropriate access controls.",
+    "Require and validate environment variables at startup (fail fast if required secrets or config are missing). Validate that environment values are well-formed (e.g., use a URL parser and require https scheme where appropriate).",
+    "Use HTTPS URLs in URL_MAPPINGS (https://) and enforce TLS in the application when contacting external services.",
+    "Change URL_MAPPINGS to use stable keys (string identifiers) rather than environment variable values as dictionary keys. Example: { 'reddit': os.environ.get('REDDIT_URL', 'https://reddit.com'), ... }",
+    "Avoid weak default passwords. If defaults are required for tests, clearly mark them test-only and ensure they are never used in production and are rotated/revoked before deployment.",
+    "Limit access to configuration files containing sensitive data (file system permissions, repository access controls) and rotate secrets if they have been committed to a VCS.",
+    "Sanitize or validate any environment-driven input before using it in network requests, redirects, or other sensitive sinks to reduce SSRF/open-redirect risks.",
+    "Implement auditing and secrets scanning in CI to detect accidental commits of secrets."
+  ],
+  "discovered_at": "2025-08-29T11:14:53.880351",
+  "github_url": "https://github.com/openai/evals/blob/main/evals/elsuite/multistep_web_tasks/webarena/browser_env/env_config.py",
+  "commit_sha": "0929d043e72200a197ea1c91cfc23a95f12837a4",
+  "is_externally_reachable": false,
+  "exploitability_score": 0.15,
+  "attack_vector": "local",
+  "entry_points": [
+    "Process environment variables read at import time: REDDIT, SHOPPING, SHOPPING_ADMIN, GITLAB, WIKIPEDIA, MAP, HOMEPAGE, SIMPLEWEB, JUICESHOP",
+    "Any mechanism that sets those environment variables prior to process start: Dockerfile/docker-compose/kubernetes pod env, systemd unit Environment=, shell startup, CI/CD job variables, deployment config",
+    "Any admin / configuration UI or bootstrap script that writes environment variables or .env file used when starting the process"
+  ],
+  "exploitation_complexity": "medium",
+  "cvss_score": 0.45494999999999997
+}

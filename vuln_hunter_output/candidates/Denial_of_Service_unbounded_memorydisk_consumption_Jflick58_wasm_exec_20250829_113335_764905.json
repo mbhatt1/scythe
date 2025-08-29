@@ -1,0 +1,66 @@
+{
+  "repo_name": "Jflick58/wasm_exec",
+  "file_path": "wasm_runtime/wasm_runtime.py",
+  "vulnerability_type": "Denial of Service (unbounded memory/disk consumption)",
+  "severity": "high",
+  "confidence": 0.9,
+  "code_snippet": "    4: \n    5: \n    6: class WASMInstallError(Exception):\n    7:     pass\n    8: \n>>> 9: \n>>> 10: def download_file(url: str, file_name: str = \"\") -> str:\n>>> 11:     if not file_name:\n>>> 12:         file_name = url.split(\"/\")[-1]\n>>> 13: \n>>> 14:     r = requests.get(url, stream=True)\n>>> 15: \n>>> 16:     with open(file_name, \"wb\") as f:\n>>> 17:         for chunk in r.iter_content(chunk_size=1024):\n>>> 18:             # writing one chunk at a time to pdf file\n>>> 19:             if chunk:\n>>> 20:                 f.write(chunk)\n    21:     return file_name\n    22: \n    23: \n    24: def gen_checksum(file_path: str) -> str:\n    25:     with open(file_path, \"rb\") as f:\n    18:             # writing one chunk at a time to pdf file\n    19:             if chunk:\n    20:                 f.write(chunk)\n    21:     return file_name\n    22: \n>>> 23: \n>>> 24: def gen_checksum(file_path: str) -> str:\n>>> 25:     with open(file_path, \"rb\") as f:\n>>> 26:         bytes = f.read()  # read entire file as bytes\n>>> 27:         file_hash = hashlib.sha256(bytes).hexdigest()\n    28:         return file_hash\n    29: \n    30: \n    31: def get_wasm():\n    32:     wasm_path = download_file(\n    25:     with open(file_path, \"rb\") as f:\n    26:         bytes = f.read()  # read entire file as bytes\n    27:         file_hash = hashlib.sha256(bytes).hexdigest()\n    28:         return file_hash\n    29: \n>>> 30: \n>>> 31: def get_wasm():\n>>> 32:     wasm_path = download_file(\n>>> 33:         \"https://github.com/vmware-labs/webassembly-language-runtimes/releases/download/python%2F3.11.3%2B20230428-7d1b259/python-3.11.3.wasm\"\n>>> 34:     )\n>>> 35:     checksum_file = download_file(\n>>> 36:         \"https://github.com/vmware-labs/webassembly-language-runtimes/releases/download/python%2F3.11.3%2B20230428-7d1b259/python-3.11.3.wasm.sha256sum\"\n>>> 37:     )\n>>> 38:     with open(checksum_file, \"r\") as f:\n>>> 39:         server_checksum = f.read().split(\" \")[0]\n>>> 40:     generated_checksum = gen_checksum(wasm_path)\n>>> 41:     if generated_checksum != server_checksum:\n>>> 42:         raise WASMInstallError(\n>>> 43:             \"The sha256 checksum of the downloaded file\"\n>>> 44:             \"is different from that of the provided checksum\"\n    45:         )\n    46: \n    8: \n    9: \n    10: def download_file(url: str, file_name: str = \"\") -> str:\n    11:     if not file_name:\n    12:         file_name = url.split(\"/\")[-1]\n>>> 13: \n    14:     r = requests.get(url, stream=True)\n    15: \n    16:     with open(file_name, \"wb\") as f:\n    17:         for chunk in r.iter_content(chunk_size=1024):\n    18:             # writing one chunk at a time to pdf file\n    10: def download_file(url: str, file_name: str = \"\") -> str:\n    11:     if not file_name:\n    12:         file_name = url.split(\"/\")[-1]\n    13: \n    14:     r = requests.get(url, stream=True)\n>>> 15: \n    16:     with open(file_name, \"wb\") as f:\n    17:         for chunk in r.iter_content(chunk_size=1024):\n    18:             # writing one chunk at a time to pdf file\n    19:             if chunk:\n    20:                 f.write(chunk)\n    19:             if chunk:\n    20:                 f.write(chunk)\n    21:     return file_name\n    22: \n    23: \n>>> 24: def gen_checksum(file_path: str) -> str:\n>>> 25:     with open(file_path, \"rb\") as f:\n>>> 26:         bytes = f.read()  # read entire file as bytes\n    27:         file_hash = hashlib.sha256(bytes).hexdigest()\n    28:         return file_hash\n    29: \n    30: \n    31: def get_wasm():\n    36:         \"https://github.com/vmware-labs/webassembly-language-runtimes/releases/download/python%2F3.11.3%2B20230428-7d1b259/python-3.11.3.wasm.sha256sum\"\n    37:     )\n    38:     with open(checksum_file, \"r\") as f:\n    39:         server_checksum = f.read().split(\" \")[0]\n    40:     generated_checksum = gen_checksum(wasm_path)\n>>> 41:     if generated_checksum != server_checksum:\n>>> 42:         raise WASMInstallError(\n>>> 43:             \"The sha256 checksum of the downloaded file\"\n>>> 44:             \"is different from that of the provided checksum\"\n    45:         )\n    46: ",
+  "line_numbers": [
+    [
+      9,
+      20
+    ],
+    [
+      23,
+      27
+    ],
+    [
+      30,
+      44
+    ],
+    [
+      13,
+      13
+    ],
+    [
+      15,
+      15
+    ],
+    [
+      24,
+      26
+    ],
+    [
+      41,
+      44
+    ]
+  ],
+  "explanation": "Multiple security issues are present. The code downloads both a binary (.wasm) and its checksum from the same remote server and compares them, but the checksum is fetched over the same channel and not authenticated or signed: an attacker who can tamper with network traffic (or compromise the remote host) can provide a malicious binary and a matching checksum. The download function accepts a file_name parameter that can contain path components; if untrusted input is passed, this allows arbitrary file writes or path traversal (overwriting files, creating symlinks, etc.). The code writes files using predictable names in the current working directory rather than using a secure temporary file and an atomic rename, enabling TOCTOU / symlink risks. gen_checksum reads the entire file into memory (f.read()), which can lead to memory exhaustion for large files (DoS). The code does not check HTTP response status (requests.get() returned object used without r.raise_for_status()), does not set timeouts, and does not validate Content-Length / cap the download size, making it vulnerable to slowloris/large-file DoS and incomplete downloads. There is also no exception handling around network and file operations, so unexpected exceptions may propagate and leak information or crash the process. The checksum comparison uses a normal string comparison which is acceptable in most cases, but for integrity checks it's recommended to use a constant-time comparison (hmac.compare_digest) to avoid any theoretical timing attacks. Finally, reliance on the requests package without pinning/pinning strategy or verifying TLS beyond what requests does by default increases third-party dependency risk.",
+  "remediation": [
+    "Validate and sanitize file_name. If a filename must be derived from a URL, use os.path.basename(url) or otherwise restrict writes to a safe directory. Reject or normalize paths containing '..' or absolute paths.",
+    "Write downloads to a secure, unique temporary file (tempfile.NamedTemporaryFile or tempfile.mkstemp) in a restricted directory, fsync the file, then atomically rename (os.replace) to the final filename to prevent partial writes and symlink attacks.",
+    "Verify the HTTP response status before using the body: call r.raise_for_status() and handle exceptions from requests (requests.exceptions.RequestException).",
+    "Set timeouts on requests.get (timeout=(connect_timeout, read_timeout)) to avoid hanging and resource exhaustion.",
+    "Limit the maximum download size. If Content-Length is available, verify it; otherwise, track the total number of bytes written and abort if a configured maximum is exceeded.",
+    "Do not rely on fetching the checksum over the same insecure or unverified channel. Use a signed manifest, a checksum pinned in the application, or fetch the checksum via an authenticated or separate trusted channel. Consider TLS certificate pinning for high-assurance environments.",
+    "Use streaming checksum computation (hash.update(chunk)) rather than reading the entire file into memory to avoid high memory usage.",
+    "Compare checksums with a constant-time compare function such as hmac.compare_digest to reduce theoretical timing risks.",
+    "Add robust exception handling around network and file IO to avoid crashes and to avoid leaking sensitive information in error messages; return or log sanitized errors.",
+    "Consider validating the MIME type or file header (magic bytes) of the downloaded .wasm file before trusting/using it.",
+    "Pin Third-party dependencies (requests) to a secure, maintained version and periodically scan dependencies for CVEs.",
+    "If the downloaded WASM will be executed, apply runtime sandboxing and capability restrictions to limit impact of a malicious module."
+  ],
+  "discovered_at": "2025-08-29T11:32:50.277833",
+  "github_url": "https://github.com/Jflick58/wasm_exec/blob/main/wasm_runtime/wasm_runtime.py",
+  "commit_sha": "754427d125ecfcd58c7e3c2a2f28edd5828347ad",
+  "is_externally_reachable": false,
+  "exploitability_score": 0.18,
+  "attack_vector": "local",
+  "entry_points": [
+    "download_file(url: str, file_name: str = \"\")",
+    "gen_checksum(file_path: str)",
+    "get_wasm()"
+  ],
+  "exploitation_complexity": "medium",
+  "cvss_score": 0.7012439999999999
+}

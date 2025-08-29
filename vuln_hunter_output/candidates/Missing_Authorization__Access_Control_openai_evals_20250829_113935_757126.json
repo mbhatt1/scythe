@@ -1,0 +1,111 @@
+{
+  "repo_name": "openai/evals",
+  "file_path": "evals/utils/log_utils.py",
+  "vulnerability_type": "Missing Authorization / Access Control",
+  "severity": "medium",
+  "confidence": 0.9,
+  "code_snippet": "    1: import json\n    2: from pathlib import Path\n    3: from typing import Union\n    4: \n    5: \n>>> 6: def get_final_results_from_dir(log_dir: Union[str, Path]) -> dict[Path, dict]:\n>>> 7:     \"\"\"\n>>> 8:     Given a directory of log files, return a dictionary mapping log file paths to final results.\n>>> 9:     \"\"\"\n>>> 10:     final_results_dict = {}\n>>> 11:     for path in Path(log_dir).glob(\"**/*.log\"):\n>>> 12:         final_results = extract_final_results(path)\n>>> 13:         final_results_dict[path] = final_results\n>>> 14:     return final_results_dict\n    15: \n    16: \n    17: def get_specs_from_dir(log_dir: Union[str, Path]) -> dict[Path, dict]:\n    18:     \"\"\"\n    19:     Given a directory of log files, return a dictionary mapping log file paths to specs.\n    12:         final_results = extract_final_results(path)\n    13:         final_results_dict[path] = final_results\n    14:     return final_results_dict\n    15: \n    16: \n>>> 17: def get_specs_from_dir(log_dir: Union[str, Path]) -> dict[Path, dict]:\n>>> 18:     \"\"\"\n>>> 19:     Given a directory of log files, return a dictionary mapping log file paths to specs.\n>>> 20:     \"\"\"\n>>> 21:     specs_dict = {}\n>>> 22:     for path in Path(log_dir).glob(\"**/*.log\"):\n>>> 23:         spec = extract_spec(path)\n>>> 24:         specs_dict[path] = spec\n>>> 25:     return specs_dict\n    26: \n    27: \n    28: def extract_final_results(path: Path) -> dict:\n    29:     \"\"\"\n    30:     Given a path to a log file, find and return the \"final_report\" dictionary.\n    23:         spec = extract_spec(path)\n    24:         specs_dict[path] = spec\n    25:     return specs_dict\n    26: \n    27: \n>>> 28: def extract_final_results(path: Path) -> dict:\n>>> 29:     \"\"\"\n>>> 30:     Given a path to a log file, find and return the \"final_report\" dictionary.\n>>> 31:     \"\"\"\n>>> 32:     with path.open() as f:\n>>> 33:         for line in f.readlines():\n>>> 34:             line = line.strip()\n>>> 35:             try:\n>>> 36:                 loaded_line = json.loads(line)\n>>> 37:                 if \"final_report\" in loaded_line:\n>>> 38:                     return loaded_line[\"final_report\"]\n>>> 39:             except json.decoder.JSONDecodeError:\n>>> 40:                 print(f\"Skipping line: {line}\")\n>>> 41:                 continue\n>>> 42:     raise ValueError(f\"Could not find final_report in {path}\")\n    43: \n    44: \n    45: def extract_individual_results(path: Path, type_string: str = \"metrics\") -> list[dict]:\n    46:     \"\"\"\n    47:     Given a path to a log file, grab all the individual sample results.\n    40:                 print(f\"Skipping line: {line}\")\n    41:                 continue\n    42:     raise ValueError(f\"Could not find final_report in {path}\")\n    43: \n    44: \n>>> 45: def extract_individual_results(path: Path, type_string: str = \"metrics\") -> list[dict]:\n>>> 46:     \"\"\"\n>>> 47:     Given a path to a log file, grab all the individual sample results.\n>>> 48:     \"\"\"\n>>> 49:     all_data = []\n>>> 50:     with path.open() as f:\n>>> 51:         for line in f.readlines():\n>>> 52:             line = line.strip()\n>>> 53:             try:\n>>> 54:                 loaded_line = json.loads(line)\n>>> 55:                 if \"type\" in loaded_line:\n>>> 56:                     if loaded_line[\"type\"] == type_string:\n>>> 57:                         all_data.append(loaded_line[\"data\"])\n>>> 58:             except json.decoder.JSONDecodeError:\n>>> 59:                 print(f\"Skipping line: {line}\")\n>>> 60:                 continue\n>>> 61:     return all_data\n    62: \n    63: \n    64: def extract_spec(path: Path) -> dict:\n    65:     \"\"\"\n    66:     Given a path to a log file, find and return the \"spec\" dictionary.\n    59:                 print(f\"Skipping line: {line}\")\n    60:                 continue\n    61:     return all_data\n    62: \n    63: \n>>> 64: def extract_spec(path: Path) -> dict:\n>>> 65:     \"\"\"\n>>> 66:     Given a path to a log file, find and return the \"spec\" dictionary.\n>>> 67:     \"\"\"\n>>> 68:     with path.open() as f:\n>>> 69:         for line in f.readlines():\n>>> 70:             line = line.strip()\n>>> 71:             try:\n>>> 72:                 loaded_line = json.loads(line)\n>>> 73:                 if \"spec\" in loaded_line:\n>>> 74:                     return loaded_line[\"spec\"]\n>>> 75:             except json.decoder.JSONDecodeError:\n>>> 76:                 print(f\"Skipping line: {line}\")\n>>> 77:                 continue\n>>> 78:     raise ValueError(f\"Could not find spec in {path}\")\n    79: \n    6: def get_final_results_from_dir(log_dir: Union[str, Path]) -> dict[Path, dict]:\n    7:     \"\"\"\n    8:     Given a directory of log files, return a dictionary mapping log file paths to final results.\n    9:     \"\"\"\n    10:     final_results_dict = {}\n>>> 11:     for path in Path(log_dir).glob(\"**/*.log\"):\n    12:         final_results = extract_final_results(path)\n    13:         final_results_dict[path] = final_results\n    14:     return final_results_dict\n    15: \n    16: \n    17: def get_specs_from_dir(log_dir: Union[str, Path]) -> dict[Path, dict]:\n    18:     \"\"\"\n    19:     Given a directory of log files, return a dictionary mapping log file paths to specs.\n    20:     \"\"\"\n    21:     specs_dict = {}\n>>> 22:     for path in Path(log_dir).glob(\"**/*.log\"):\n    23:         spec = extract_spec(path)\n    24:         specs_dict[path] = spec\n    25:     return specs_dict\n    26: \n    27: \n    27: \n    28: def extract_final_results(path: Path) -> dict:\n    29:     \"\"\"\n    30:     Given a path to a log file, find and return the \"final_report\" dictionary.\n    31:     \"\"\"\n>>> 32:     with path.open() as f:\n>>> 33:         for line in f.readlines():\n    34:             line = line.strip()\n    35:             try:\n    36:                 loaded_line = json.loads(line)\n    37:                 if \"final_report\" in loaded_line:\n    38:                     return loaded_line[\"final_report\"]\n    45: def extract_individual_results(path: Path, type_string: str = \"metrics\") -> list[dict]:\n    46:     \"\"\"\n    47:     Given a path to a log file, grab all the individual sample results.\n    48:     \"\"\"\n    49:     all_data = []\n>>> 50:     with path.open() as f:\n>>> 51:         for line in f.readlines():\n    52:             line = line.strip()\n    53:             try:\n    54:                 loaded_line = json.loads(line)\n    55:                 if \"type\" in loaded_line:\n    56:                     if loaded_line[\"type\"] == type_string:\n    63: \n    64: def extract_spec(path: Path) -> dict:\n    65:     \"\"\"\n    66:     Given a path to a log file, find and return the \"spec\" dictionary.\n    67:     \"\"\"\n>>> 68:     with path.open() as f:\n>>> 69:         for line in f.readlines():\n    70:             line = line.strip()\n    71:             try:\n    72:                 loaded_line = json.loads(line)\n    73:                 if \"spec\" in loaded_line:\n    74:                     return loaded_line[\"spec\"]\n    31:     \"\"\"\n    32:     with path.open() as f:\n    33:         for line in f.readlines():\n    34:             line = line.strip()\n    35:             try:\n>>> 36:                 loaded_line = json.loads(line)\n    37:                 if \"final_report\" in loaded_line:\n    38:                     return loaded_line[\"final_report\"]\n    39:             except json.decoder.JSONDecodeError:\n    40:                 print(f\"Skipping line: {line}\")\n    41:                 continue\n    49:     all_data = []\n    50:     with path.open() as f:\n    51:         for line in f.readlines():\n    52:             line = line.strip()\n    53:             try:\n>>> 54:                 loaded_line = json.loads(line)\n    55:                 if \"type\" in loaded_line:\n    56:                     if loaded_line[\"type\"] == type_string:\n    57:                         all_data.append(loaded_line[\"data\"])\n    58:             except json.decoder.JSONDecodeError:\n    59:                 print(f\"Skipping line: {line}\")\n    67:     \"\"\"\n    68:     with path.open() as f:\n    69:         for line in f.readlines():\n    70:             line = line.strip()\n    71:             try:\n>>> 72:                 loaded_line = json.loads(line)\n    73:                 if \"spec\" in loaded_line:\n    74:                     return loaded_line[\"spec\"]\n    75:             except json.decoder.JSONDecodeError:\n    76:                 print(f\"Skipping line: {line}\")\n    77:                 continue\n    35:             try:\n    36:                 loaded_line = json.loads(line)\n    37:                 if \"final_report\" in loaded_line:\n    38:                     return loaded_line[\"final_report\"]\n    39:             except json.decoder.JSONDecodeError:\n>>> 40:                 print(f\"Skipping line: {line}\")\n    41:                 continue\n    42:     raise ValueError(f\"Could not find final_report in {path}\")\n    43: \n    44: \n    45: def extract_individual_results(path: Path, type_string: str = \"metrics\") -> list[dict]:\n    54:                 loaded_line = json.loads(line)\n    55:                 if \"type\" in loaded_line:\n    56:                     if loaded_line[\"type\"] == type_string:\n    57:                         all_data.append(loaded_line[\"data\"])\n    58:             except json.decoder.JSONDecodeError:\n>>> 59:                 print(f\"Skipping line: {line}\")\n    60:                 continue\n    61:     return all_data\n    62: \n    63: \n    64: def extract_spec(path: Path) -> dict:\n    71:             try:\n    72:                 loaded_line = json.loads(line)\n    73:                 if \"spec\" in loaded_line:\n    74:                     return loaded_line[\"spec\"]\n    75:             except json.decoder.JSONDecodeError:\n>>> 76:                 print(f\"Skipping line: {line}\")\n    77:                 continue\n    78:     raise ValueError(f\"Could not find spec in {path}\")\n    79: \n    37:                 if \"final_report\" in loaded_line:\n    38:                     return loaded_line[\"final_report\"]\n    39:             except json.decoder.JSONDecodeError:\n    40:                 print(f\"Skipping line: {line}\")\n    41:                 continue\n>>> 42:     raise ValueError(f\"Could not find final_report in {path}\")\n    43: \n    44: \n    45: def extract_individual_results(path: Path, type_string: str = \"metrics\") -> list[dict]:\n    46:     \"\"\"\n    47:     Given a path to a log file, grab all the individual sample results.\n    73:                 if \"spec\" in loaded_line:\n    74:                     return loaded_line[\"spec\"]\n    75:             except json.decoder.JSONDecodeError:\n    76:                 print(f\"Skipping line: {line}\")\n    77:                 continue\n>>> 78:     raise ValueError(f\"Could not find spec in {path}\")\n    79: ",
+  "line_numbers": [
+    [
+      6,
+      14
+    ],
+    [
+      17,
+      25
+    ],
+    [
+      28,
+      42
+    ],
+    [
+      45,
+      61
+    ],
+    [
+      64,
+      78
+    ],
+    [
+      11,
+      11
+    ],
+    [
+      22,
+      22
+    ],
+    [
+      32,
+      33
+    ],
+    [
+      50,
+      51
+    ],
+    [
+      68,
+      69
+    ],
+    [
+      36,
+      36
+    ],
+    [
+      54,
+      54
+    ],
+    [
+      72,
+      72
+    ],
+    [
+      40,
+      40
+    ],
+    [
+      59,
+      59
+    ],
+    [
+      76,
+      76
+    ],
+    [
+      42,
+      42
+    ],
+    [
+      78,
+      78
+    ]
+  ],
+  "explanation": "This module reads .log files from an arbitrary directory (log_dir) and parses each line as JSON. If an attacker or untrusted caller can control log_dir, the code will iterate over all matching .log files (Path(log_dir).glob(\"**/*.log\")) and open them, returning contents or printing skipped lines. Data flows from an external source (the file system / log files) into sinks in multiple ways:\n\n- Returned data: extract_final_results, extract_spec, extract_individual_results return parsed JSON elements (final_report, spec, metrics data). If the caller's environment exposes the returned data to untrusted users (for example via a web endpoint), sensitive information in logs can be exfiltrated.\n- stdout/stderr: JSONDecodeError handling prints the full offending line (print(f\"Skipping line: {line}\")), which can leak secrets to console logs, monitoring systems, or other consumers of stdout.\n- Exceptions: When a required key isn't found the function raises ValueError including the path (raise ValueError(f\"Could not find ... in {path}\")), leaking filesystem structure to callers or logs.\n\nOther issues:\n- Resource exhaustion: using f.readlines() loads the entire file into memory as a list of lines. Large log files can cause high memory usage or OOM conditions.\n- Missing validation: log_dir and path inputs are not validated or constrained (no whitelist, no base-directory check), allowing path traversal or arbitrary file read if caller supplies a path under attacker control or if callers pass user-supplied input without validation.\n- Missing access control: there are no authentication/authorization checks; the module assumes the caller handles that. If used in a context where callers are untrusted, it becomes an arbitrary-file-reading primitive.\n- File I/O errors (FileNotFoundError, PermissionError, IsADirectoryError) are not explicitly caught; such exceptions will propagate and could cause application crashes or leak stack traces.\n- Use of json.loads on untrusted JSON is not a code execution risk here (no eval), but no schema validation is performed, so malformed or unexpected structures could lead to downstream errors.\n\nTaken together, these issues present a moderate risk: information disclosure and potential DoS/resource exhaustion are realistic attack vectors depending on how this utility is used in the application.\n",
+  "remediation": [
+    "Validate and sanitize log_dir input: restrict it to an allowed (whitelisted) base directory and canonicalize paths (use .resolve()) and ensure the resolved path is a subtree of the allowed base to prevent directory traversal or arbitrary file reads.",
+    "Perform access control checks before reading files: require callers to assert authorization, or enforce permission checks in this module where appropriate.",
+    "Avoid reading entire files into memory: iterate lines lazily using 'for line in f:' instead of f.readlines(), and enforce per-file or per-line size limits (e.g., max lines, max bytes) to prevent memory exhaustion.",
+    "Limit the number of files processed and/or total bytes read per invocation to mitigate DoS risks.",
+    "Do not print raw log lines in exception handlers. Use a secure logging facility and redact or hash sensitive content. Prefer logging.debug with redaction rather than print.",
+    "Handle file I/O exceptions explicitly (FileNotFoundError, PermissionError, IsADirectoryError) and return controlled, non-sensitive error information. Avoid returning filesystem paths or stack traces to untrusted callers.",
+    "Validate JSON structure/schema before returning contents. Use stricter checks (raise clear, non-sensitive errors if expected keys are missing) and optionally a JSON schema validator.",
+    "If the returned dicts will be exposed externally, sanitize or redact potentially sensitive fields before returning or logging them.",
+    "Convert Path keys to strings only when necessary and avoid exposing absolute filesystem paths to external consumers.",
+    "Add unit tests simulating large files, unreadable files, and malicious input to verify the above controls work as intended."
+  ],
+  "discovered_at": "2025-08-29T11:39:04.885644",
+  "github_url": "https://github.com/openai/evals/blob/main/evals/utils/log_utils.py",
+  "commit_sha": "6ef2b5e8ffd5c7d90bb53ad17b79321cf6e13f4d",
+  "is_externally_reachable": false,
+  "exploitability_score": 0.15,
+  "attack_vector": "local",
+  "entry_points": [
+    "get_final_results_from_dir(log_dir: Union[str, Path])",
+    "get_specs_from_dir(log_dir: Union[str, Path])",
+    "extract_final_results(path: Path)",
+    "extract_spec(path: Path)",
+    "extract_individual_results(path: Path, type_string: str = \"metrics\")",
+    "any CLI, API endpoint, background job or other code that calls the above functions with attacker-controlled paths or directories"
+  ],
+  "exploitation_complexity": "medium",
+  "cvss_score": 0.5436
+}

@@ -1,0 +1,51 @@
+{
+  "repo_name": "huggingface/pytorch-image-models",
+  "file_path": "timm/data/readers/reader_image_tar.py",
+  "vulnerability_type": "Denial of Service (Tar bomb / resource exhaustion)",
+  "severity": "medium",
+  "confidence": 0.8,
+  "code_snippet": "    13: from .class_map import load_class_map\n    14: from .img_extensions import get_img_extensions\n    15: from .reader import Reader\n    16: \n    17: \n>>> 18: def extract_tarinfo(tarfile, class_to_idx=None, sort=True):\n>>> 19:     extensions = get_img_extensions(as_set=True)\n>>> 20:     files = []\n>>> 21:     labels = []\n>>> 22:     for ti in tarfile.getmembers():\n>>> 23:         if not ti.isfile():\n>>> 24:             continue\n>>> 25:         dirname, basename = os.path.split(ti.path)\n>>> 26:         label = os.path.basename(dirname)\n>>> 27:         ext = os.path.splitext(basename)[1]\n>>> 28:         if ext.lower() in extensions:\n>>> 29:             files.append(ti)\n>>> 30:             labels.append(label)\n>>> 31:     if class_to_idx is None:\n>>> 32:         unique_labels = set(labels)\n>>> 33:         sorted_labels = list(sorted(unique_labels, key=natural_key))\n>>> 34:         class_to_idx = {c: idx for idx, c in enumerate(sorted_labels)}\n>>> 35:     tarinfo_and_targets = [(f, class_to_idx[l]) for f, l in zip(files, labels) if l in class_to_idx]\n>>> 36:     if sort:\n>>> 37:         tarinfo_and_targets = sorted(tarinfo_and_targets, key=lambda k: natural_key(k[0].path))\n>>> 38:     return tarinfo_and_targets, class_to_idx\n    39: \n    40: \n    41: class ReaderImageTar(Reader):\n    42:     \"\"\" Single tarfile dataset where classes are mapped to folders within tar\n    43:     NOTE: This class is being deprecated in favour of the more capable ReaderImageInTar that can\n    46:     def __init__(self, root, class_map=''):\n    47:         super().__init__()\n    48: \n    49:         class_to_idx = None\n    50:         if class_map:\n>>> 51:             class_to_idx = load_class_map(class_map, root)\n>>> 52:         assert os.path.isfile(root)\n>>> 53:         self.root = root\n>>> 54: \n>>> 55:         with tarfile.open(root) as tf:  # cannot keep this open across processes, reopen later\n>>> 56:             self.samples, self.class_to_idx = extract_tarinfo(tf, class_to_idx)\n    57:         self.imgs = self.samples\n    58:         self.tarfile = None  # lazy init in __getitem__\n    59: \n    60:     def __getitem__(self, index):\n    61:         if self.tarfile is None:\n    54: \n    55:         with tarfile.open(root) as tf:  # cannot keep this open across processes, reopen later\n    56:             self.samples, self.class_to_idx = extract_tarinfo(tf, class_to_idx)\n    57:         self.imgs = self.samples\n    58:         self.tarfile = None  # lazy init in __getitem__\n>>> 59: \n>>> 60:     def __getitem__(self, index):\n>>> 61:         if self.tarfile is None:\n>>> 62:             self.tarfile = tarfile.open(self.root)\n>>> 63:         tarinfo, target = self.samples[index]\n>>> 64:         fileobj = self.tarfile.extractfile(tarinfo)\n    65:         return fileobj, target\n    66: \n    67:     def __len__(self):\n    68:         return len(self.samples)\n    69: \n    64:         fileobj = self.tarfile.extractfile(tarinfo)\n    65:         return fileobj, target\n    66: \n    67:     def __len__(self):\n    68:         return len(self.samples)\n>>> 69: \n>>> 70:     def _filename(self, index, basename=False, absolute=False):\n>>> 71:         filename = self.samples[index][0].name\n>>> 72:         if basename:\n>>> 73:             filename = os.path.basename(filename)\n    74:         return filename\n    75: ",
+  "line_numbers": [
+    [
+      18,
+      38
+    ],
+    [
+      51,
+      56
+    ],
+    [
+      59,
+      64
+    ],
+    [
+      69,
+      73
+    ]
+  ],
+  "explanation": "The reader opens and iterates over arbitrary tar archives with minimal checks. While the code does not extract members to the filesystem (it uses extractfile to read member contents), several issues remain:\n\n1) Denial of Service: An attacker-supplied archive can contain very large compressed members (a tar \"bomb\") or extremely many members. The code will call tarfile.getmembers() and later tarfile.extractfile(member) which can cause high CPU/memory and large disk/network I/O when the caller reads returned file objects. There is no limit on total members, on member sizes, or on total bytes read.\n\n2) Insecure archive handling / path-traversal context: The code uses the tar member path (ti.path / k[0].path / .name) to infer class names. If other code later extracts these members to disk (not shown here), the tar archive may contain entries with absolute paths or ../ components that lead to extraction outside expected directories (classic path traversal). Even here, using unvalidated member paths could cause incorrect labeling or unexpected behavior.\n\n3) Special member types: The code only checks ti.isfile() but does not explicitly guard against symlink/hardlink entries or device/character/block special files. Some tar archives may include symlinks/hardlinks that when used by downstream extraction or processing could cause unexpected effects. Depending on Python version, ti.isfile() may be false for symlinks so behavior may be inconsistent.\n\n4) Resource leak: self.tarfile is opened lazily in __getitem__ and never explicitly closed. If the Reader instance lives long or many Reader instances are created, file descriptors may leak. The initial tarfile opened in __init__ is closed due to 'with' but the later one remains open until object GC.\n\n5) Use of assert for validation: assert os.path.isfile(root) is used to ensure input is a file. If Python is run with optimizations (python -O), asserts can be disabled and the check bypassed; this can result in unexpected exceptions being raised later and is not a robust validation.\n\n6) Error handling / information disclosure: There is no try/except around tarfile.open or extractfile\u2014exceptions (e.g. BadTarFile, OSError) will propagate and may include sensitive path information in stack traces. That can reveal filesystem layout or internal paths if not handled at the application boundary.\n\n7) Third-party dependency risk: The code calls load_class_map(class_map, root) and other helpers (get_img_extensions, natural_key) without validating outputs. Vulnerabilities in those functions (e.g. reading class_map from an untrusted path, or class map content causing unexpected class_to_idx values) could impact behavior. Also historical vulnerabilities in Python's tarfile module or its handling of PAX/gnu headers could be relevant depending on runtime version.\n\nOverall, these issues are more about unsafe handling of untrusted archives and resource management than a direct remote code execution in this snippet. Exploitability depends on how this reader is exposed (e.g. if it processes user-supplied archives in a server).",
+  "remediation": [
+    "Limit resource usage: enforce a maximum number of members and a per-member size limit before reading member payloads. Consider streaming reads with enforced byte limits.",
+    "Avoid calling getmembers() on extremely large archives. Iterate using TarFile.next() or TarFile.getmembers() with a cap and fail gracefully if the cap is exceeded.",
+    "Validate member names: normalize member names and reject entries with absolute paths or components like '..' if they will ever be extracted or used as labels. Use a safe extraction pattern (join + normpath + startswith(base_dir)).",
+    "Explicitly skip non-regular files (symlinks, device nodes, FIFOs). Use tarinfo.isreg() where available and skip others.",
+    "Do not rely on assert for input validation. Replace with explicit checks and raise appropriate exceptions (e.g. if not os.path.isfile(root): raise FileNotFoundError(...)).",
+    "Close tarfile handles: implement explicit close() on the Reader or use context managers where appropriate; ensure __del__ or a context manager is provided for cleanup. For example, open the tarfile in a context or ensure callers close it after use.",
+    "Add robust error handling around tarfile.open and extractfile to catch BadTarFile, ReadError, OSError and return meaningful application-level errors without leaking internal paths.",
+    "If archives are processed from untrusted users, consider scanning archives before processing (limits on compressed/uncompressed size, reject suspicious PAX headers) or process them in an isolated environment (sandbox, chroot, container) and with resource limits.",
+    "Document that the Reader should not be used to extract archives to disk without path-safety checks; if extraction is required, implement a safe_extract helper that checks normalized paths.",
+    "Keep third-party dependencies up to date and validate load_class_map and related helpers to ensure they do not introduce additional file-system operations on untrusted inputs."
+  ],
+  "discovered_at": "2025-08-29T11:34:07.682453",
+  "github_url": "https://github.com/huggingface/pytorch-image-models/blob/main/timm/data/readers/reader_image_tar.py",
+  "commit_sha": "6051f26dd10bdd6013eed001379b299f1d6581a2",
+  "is_externally_reachable": false,
+  "exploitability_score": 0.25,
+  "attack_vector": "local",
+  "entry_points": [
+    "ReaderImageTar.__init__(root) -> tarfile.open(root) -> extract_tarinfo(tf) (calls tarfile.getmembers())",
+    "ReaderImageTar.__getitem__(index) -> tarfile.open(self.root) (lazy open) -> self.tarfile.extractfile(tarinfo)"
+  ],
+  "exploitation_complexity": "low",
+  "cvss_score": 1.2326249999999999
+}

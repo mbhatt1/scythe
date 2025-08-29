@@ -1,0 +1,66 @@
+{
+  "repo_name": "neuroforgede/docker-swarm-proxy",
+  "file_path": "service-exec/service_exec.py",
+  "vulnerability_type": "Trusting DNS / DNS poisoning",
+  "severity": "critical",
+  "confidence": 0.9,
+  "code_snippet": "    1: import docker\n    2: import dns.resolver\n    3: import os\n    4: import sys\n    5: \n>>> 6: PROXY_SERVICE_NAME = os.environ['PROXY_SERVICE_NAME']\n>>> 7: CONTAINER_ID = os.environ['CONTAINER_ID']\n>>> 8: NODE_ID_RUNNING_TASK = os.environ['NODE_ID_RUNNING_TASK']\n    9: \n    10: USER_FLAG = os.getenv('USER_FLAG', '')\n    11: IS_TTY = os.getenv('IS_TTY', '')\n    12: IS_INTERACTIVE = os.getenv('IS_INTERACTIVE')\n    13: \n    5: \n    6: PROXY_SERVICE_NAME = os.environ['PROXY_SERVICE_NAME']\n    7: CONTAINER_ID = os.environ['CONTAINER_ID']\n    8: NODE_ID_RUNNING_TASK = os.environ['NODE_ID_RUNNING_TASK']\n    9: \n>>> 10: USER_FLAG = os.getenv('USER_FLAG', '')\n>>> 11: IS_TTY = os.getenv('IS_TTY', '')\n>>> 12: IS_INTERACTIVE = os.getenv('IS_INTERACTIVE')\n>>> 13: \n>>> 14: FLAGS = []\n>>> 15: \n>>> 16: if USER_FLAG != '':\n>>> 17:     FLAGS.append('-u')\n>>> 18:     FLAGS.append(USER_FLAG)\n    19: \n    20: if IS_TTY != '':\n    21:     FLAGS.append('-t')\n    22: \n    23: if IS_INTERACTIVE != '':\n    15: \n    16: if USER_FLAG != '':\n    17:     FLAGS.append('-u')\n    18:     FLAGS.append(USER_FLAG)\n    19: \n>>> 20: if IS_TTY != '':\n>>> 21:     FLAGS.append('-t')\n>>> 22: \n>>> 23: if IS_INTERACTIVE != '':\n>>> 24:     FLAGS.append('-i')\n    25: \n    26: answer = dns.resolver.resolve(f'tasks.{PROXY_SERVICE_NAME}', 'A')\n    27: for rdata in answer:    \n    28:     client = docker.DockerClient(base_url=f'tcp://{rdata.address}:2375')\n    29:     info = client.info()\n    21:     FLAGS.append('-t')\n    22: \n    23: if IS_INTERACTIVE != '':\n    24:     FLAGS.append('-i')\n    25: \n>>> 26: answer = dns.resolver.resolve(f'tasks.{PROXY_SERVICE_NAME}', 'A')\n>>> 27: for rdata in answer:    \n>>> 28:     client = docker.DockerClient(base_url=f'tcp://{rdata.address}:2375')\n>>> 29:     info = client.info()\n    30: \n    31:     node_id = info[\"Swarm\"][\"NodeID\"]\n    32:     if node_id == NODE_ID_RUNNING_TASK:\n    33:         os.execvpe('/usr/local/bin/docker', ['/usr/local/bin/docker', 'exec', *FLAGS, CONTAINER_ID, *sys.argv[1:]], env={\n    34:             'DOCKER_HOST': 'tcp://' + str(rdata.address) + ':2375'\n    26: answer = dns.resolver.resolve(f'tasks.{PROXY_SERVICE_NAME}', 'A')\n    27: for rdata in answer:    \n    28:     client = docker.DockerClient(base_url=f'tcp://{rdata.address}:2375')\n    29:     info = client.info()\n    30: \n>>> 31:     node_id = info[\"Swarm\"][\"NodeID\"]\n>>> 32:     if node_id == NODE_ID_RUNNING_TASK:\n>>> 33:         os.execvpe('/usr/local/bin/docker', ['/usr/local/bin/docker', 'exec', *FLAGS, CONTAINER_ID, *sys.argv[1:]], env={\n>>> 34:             'DOCKER_HOST': 'tcp://' + str(rdata.address) + ':2375'\n>>> 35:         })\n    36: \n    37: print(\"did not find node \" + NODE_ID_RUNNING_TASK, file=sys.stderr)\n    38: exit(1)\n    28:     client = docker.DockerClient(base_url=f'tcp://{rdata.address}:2375')\n    29:     info = client.info()\n    30: \n    31:     node_id = info[\"Swarm\"][\"NodeID\"]\n    32:     if node_id == NODE_ID_RUNNING_TASK:\n>>> 33:         os.execvpe('/usr/local/bin/docker', ['/usr/local/bin/docker', 'exec', *FLAGS, CONTAINER_ID, *sys.argv[1:]], env={\n>>> 34:             'DOCKER_HOST': 'tcp://' + str(rdata.address) + ':2375'\n    35:         })\n    36: \n    37: print(\"did not find node \" + NODE_ID_RUNNING_TASK, file=sys.stderr)\n    38: exit(1)\n    31:     node_id = info[\"Swarm\"][\"NodeID\"]\n    32:     if node_id == NODE_ID_RUNNING_TASK:\n    33:         os.execvpe('/usr/local/bin/docker', ['/usr/local/bin/docker', 'exec', *FLAGS, CONTAINER_ID, *sys.argv[1:]], env={\n    34:             'DOCKER_HOST': 'tcp://' + str(rdata.address) + ':2375'\n    35:         })\n>>> 36: \n>>> 37: print(\"did not find node \" + NODE_ID_RUNNING_TASK, file=sys.stderr)\n>>> 38: exit(1)",
+  "line_numbers": [
+    [
+      6,
+      8
+    ],
+    [
+      10,
+      18
+    ],
+    [
+      20,
+      24
+    ],
+    [
+      26,
+      29
+    ],
+    [
+      31,
+      35
+    ],
+    [
+      33,
+      34
+    ],
+    [
+      36,
+      38
+    ]
+  ],
+  "explanation": "This script trusts environment variables and DNS to locate a Docker daemon and then connects to that daemon over an unauthenticated, unencrypted TCP connection (port 2375). Data flow and risks:\n\n- Sources:\n  - PROXY_SERVICE_NAME, CONTAINER_ID, NODE_ID_RUNNING_TASK, USER_FLAG, IS_TTY, IS_INTERACTIVE are taken from environment (os.environ/os.getenv).\n  - DNS resolution of tasks.{PROXY_SERVICE_NAME} returns one or more addresses (rdata.address).\n  - sys.argv[1:] (command arguments supplied to the script).\n\n- Sinks / sensitive operations:\n  - docker.DockerClient(base_url=f'tcp://{rdata.address}:2375') \u2014 this opens an unauthenticated connection to a remote Docker daemon. If an attacker can influence DNS or the PROXY_SERVICE_NAME env var, they can direct the client to any host with a Docker daemon listening and potentially control it.\n  - os.execvpe('/usr/local/bin/docker', [...], env={'DOCKER_HOST': 'tcp://<rdata.address>:2375'}) \u2014 the script launches the docker CLI pointed at the same unauthenticated daemon and forwards arbitrary argv user commands into docker exec. This gives the ability to run arbitrary commands inside containers accessible to that daemon. Docker API control can also be used to create privileged containers or mount host filesystems, leading to host compromise.\n\n- DNS poisoning / tampering: The code relies on DNS answers for tasks.{PROXY_SERVICE_NAME}. If an attacker can manipulate DNS (or if the environment variable PROXY_SERVICE_NAME is attacker-controlled), they can point the script at a malicious Docker endpoint. Because no TLS/authentication is used, DNS manipulation leads to high impact.\n\n- Environment variables and flags: USER_FLAG is appended directly to the docker exec argument vector (as the argument to '-u') with no validation. While os.execvpe passes arguments without a shell (mitigating classic shell injection), malformed or unexpected USER_FLAG values can still change docker behavior (e.g., supplying values that look like additional flags or otherwise confuse parsing). Similarly, CONTAINER_ID is used directly with no verification.\n\n- Authorization: The script performs no authentication/authorization. It only checks that the Swarm NodeID from the remote daemon equals NODE_ID_RUNNING_TASK (which itself is taken from the environment). If NODE_ID_RUNNING_TASK is attacker-controllable (or if the attacker controls the remote daemon to return that NodeID), the check is ineffective.\n\n- Error handling & information leakage: There is no try/except around network or Docker calls; unexpected failures will raise exceptions and potentially emit stack traces. The script also uses os.environ[...] (no default) which raises KeyError and may leak environment details in an exception. The script prints a single error line on failure; however unhandled exceptions may leak internal state.\n\n- Logic bug: IS_INTERACTIVE is read with os.getenv('IS_INTERACTIVE') (no default). The code checks if IS_INTERACTIVE != '' and will evaluate to True when IS_INTERACTIVE is None, causing '-i' to be added unintentionally. This likely causes flags to be set incorrectly.\n\nOverall impact: If this script runs with elevated privileges or in a context where the Docker daemons are reachable and not protected, an attacker that can influence DNS or environment values can achieve arbitrary container/host control. Because Docker API access can lead to host-level compromise, this is a critical risk.",
+  "remediation": [
+    "Do not connect to Docker daemons over unauthenticated tcp://:2375. Prefer a Unix socket (unix:///var/run/docker.sock) or secure Docker Engine API using TLS with mutual authentication (verify server certificate and use client certificates).",
+    "Do not trust DNS for locating privileged services unless you also validate TLS certificates or use a secure service-discovery mechanism. Consider using the orchestrator API (e.g., Docker Swarm manager API) or a secure service registry rather than raw DNS, and enable DNSSEC where applicable.",
+    "Validate and sanitize all environment variables before use. Restrict USER_FLAG to an allowlist or validate against expected patterns (e.g., numeric UID or valid username regex). Validate CONTAINER_ID is a valid container identifier (hex string length, etc.) and PROXY_SERVICE_NAME adheres to expected naming rules.",
+    "Remove or limit reliance on environment variables for security-sensitive values, or ensure they are set by a trusted orchestrator and not user-controllable. Consider using a configuration file with restricted permissions or an internal API to retrieve sensitive targets.",
+    "Avoid passing untrusted values to command invocations. Although execvpe avoids a shell, ensure flags and arguments are validated. Consider using the Docker SDK exclusively (instead of spawning docker CLI) with proper TLS and authenticated client credentials, and limit operations strictly to the intended container and commands.",
+    "Perform strong authentication and authorization: ensure only authorized callers can trigger exec into containers and that the caller is permitted to target the requested container/node. Implement ACL checks and audit logging.",
+    "Harden Docker daemon configuration: restrict access via firewall rules, do not expose the Docker API on public interfaces, and require TLS client certificates for remote API access.",
+    "Add robust exception handling around DNS/Docker/network calls. Fail closed (deny) on errors, log safe error messages (avoid leaking secrets or internal state), and avoid unhandled exceptions that may reveal stack traces in logs.",
+    "Fix the IS_INTERACTIVE logic to use a default value (e.g., os.getenv('IS_INTERACTIVE', '')) so None does not behave like a set value.",
+    "Limit capabilities of the process running this script (least privilege). Run with minimal permissions and in a dedicated environment so compromise impact is limited.",
+    "If using third-party libraries (docker, dnspython), pin to supported versions and keep them updated; monitor for CVEs and apply updates."
+  ],
+  "discovered_at": "2025-08-29T11:38:25.691488",
+  "github_url": "https://github.com/neuroforgede/docker-swarm-proxy/blob/master/service-exec/service_exec.py",
+  "commit_sha": "7cdccfe80dff281975310dc1448f9f509c5b7943",
+  "is_externally_reachable": true,
+  "exploitability_score": 0.45,
+  "attack_vector": "adjacent",
+  "entry_points": [
+    "Environment variables: PROXY_SERVICE_NAME, CONTAINER_ID, NODE_ID_RUNNING_TASK (set in container environment / service)",
+    "DNS resolution: dns.resolver.resolve(f'tasks.{PROXY_SERVICE_NAME}', 'A') \u2014 result is network-controlled",
+    "Command-line args: sys.argv passed through to docker exec",
+    "Outbound TCP connection to Docker API: tcp://<rdata.address>:2375 via docker.DockerClient"
+  ],
+  "exploitation_complexity": "high",
+  "cvss_score": 1.6179749999999997
+}

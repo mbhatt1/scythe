@@ -1,0 +1,64 @@
+{
+  "repo_name": "openai/evals",
+  "file_path": "evals/registry/data/word_association/corpus_tools/processor.py",
+  "vulnerability_type": "Type / attribute confusion (inconsistent internal representation)",
+  "severity": "medium",
+  "confidence": 0.85,
+  "code_snippet": "    27:     \"\"\"\n    28: \n    29:     def __init__(self, words: Union[Corpus, RelatedWords]) -> None:\n    30:         self.words = words\n    31: \n>>> 32:     def parts_of_speech_filter(self, parts_of_speech: List[str]) -> None:\n>>> 33:         \"\"\"\n>>> 34:         Filters words in the collection by specified parts of speech.\n>>> 35:         Refactors to nltk tagging if NotImplemented.\n>>> 36: \n>>> 37:         Args:\n>>> 38:             parts_of_speech (list[str]): A list of allowed parts of speech (e.g., \"NN\", \"VBG\").\n>>> 39:         \"\"\"\n>>> 40:         # Refactor to have default to nltk tagging if NotImplemented\n>>> 41:         tagged_words = self.words.get_pos_tagged_words()\n>>> 42:         self.words.words = [word for word, pos in tagged_words if pos in parts_of_speech]\n    43: \n    44:     def frequency_filter(\n    45:         self, thresholds: Thresholds = Thresholds(0, float(\"inf\")), filter_corpus: Corpus = None\n    46:     ) -> None:\n    47:         \"\"\"\n    39:         \"\"\"\n    40:         # Refactor to have default to nltk tagging if NotImplemented\n    41:         tagged_words = self.words.get_pos_tagged_words()\n    42:         self.words.words = [word for word, pos in tagged_words if pos in parts_of_speech]\n    43: \n>>> 44:     def frequency_filter(\n>>> 45:         self, thresholds: Thresholds = Thresholds(0, float(\"inf\")), filter_corpus: Corpus = None\n>>> 46:     ) -> None:\n>>> 47:         \"\"\"\n>>> 48:         Filters words in the collection by their frequency within the specified thresholds.\n>>> 49: \n>>> 50:         Args:\n>>> 51:             thresholds (Thresholds): A tuple of lower and upper bounds for the word frequency filter.\n>>> 52:             filter_corpus (Corpus): The corpus to use as the basis for frequency calculation.\n>>> 53:                                     Default: Brown corpus from NLTK.\n>>> 54:         \"\"\"\n>>> 55:         if filter_corpus is None:\n>>> 56:             filter_corpus = NltkCorpus(\"brown\")\n>>> 57:         frequency_dist = filter_corpus.get_frequency_distribution()\n>>> 58:         lower_bound, upper_bound = thresholds\n>>> 59:         self.words.words = [\n>>> 60:             word for word in self.words if lower_bound <= frequency_dist[word] <= upper_bound\n>>> 61:         ]\n    62: \n    63:     def char_length_filter(self, length_bounds: LengthBounds) -> None:\n    64:         \"\"\"\n    65:         Filters words in the collection by their character length within the specified bounds.\n    66: \n    58:         lower_bound, upper_bound = thresholds\n    59:         self.words.words = [\n    60:             word for word in self.words if lower_bound <= frequency_dist[word] <= upper_bound\n    61:         ]\n    62: \n>>> 63:     def char_length_filter(self, length_bounds: LengthBounds) -> None:\n>>> 64:         \"\"\"\n>>> 65:         Filters words in the collection by their character length within the specified bounds.\n>>> 66: \n>>> 67:         Args:\n>>> 68:             length_bounds (LengthBounds): A tuple of lower and upper bounds for the word length filter.\n>>> 69:         \"\"\"\n>>> 70:         lower_bound, upper_bound = length_bounds\n>>> 71:         self.words.words = [word for word in self.words if lower_bound <= len(word) <= upper_bound]\n    72: \n    73:     def sub_word_filter(self, subword: str) -> None:\n    74:         \"\"\"\n    75:         Filters words in the collection by excluding those that contain the given subword.\n    76: \n    68:             length_bounds (LengthBounds): A tuple of lower and upper bounds for the word length filter.\n    69:         \"\"\"\n    70:         lower_bound, upper_bound = length_bounds\n    71:         self.words.words = [word for word in self.words if lower_bound <= len(word) <= upper_bound]\n    72: \n>>> 73:     def sub_word_filter(self, subword: str) -> None:\n>>> 74:         \"\"\"\n>>> 75:         Filters words in the collection by excluding those that contain the given subword.\n>>> 76: \n>>> 77:         Args:\n>>> 78:             subword (str): The substring to exclude from the words in the collection.\n>>> 79:         \"\"\"\n>>> 80:         self.words.words = [word for word in self.words if subword not in word]\n    81: \n    82:     def str_max_word_count_filter(self, max_num_words: int = 1) -> None:\n    83:         \"\"\"\n    84:         Filters words in the collection based on the maximum number of words allowed per element.\n    85: \n    77:         Args:\n    78:             subword (str): The substring to exclude from the words in the collection.\n    79:         \"\"\"\n    80:         self.words.words = [word for word in self.words if subword not in word]\n    81: \n>>> 82:     def str_max_word_count_filter(self, max_num_words: int = 1) -> None:\n>>> 83:         \"\"\"\n>>> 84:         Filters words in the collection based on the maximum number of words allowed per element.\n>>> 85: \n>>> 86:         Args:\n>>> 87:             max_num_words (int): The maximum number of words allowed per element. Default: 1.\n>>> 88:         \"\"\"\n>>> 89:         words_to_remove = [word for word in self.words if word.count(\" \") > max_num_words - 1]\n>>> 90:         self.words.words = [word for word in self.words if word not in words_to_remove]\n    91: \n    92:     def __iter__(self) -> Iterator[str]:\n    93:         \"\"\"Retrieve an iterator over the words.\"\"\"\n    94:         return iter(self.words)\n    95: \n    87:             max_num_words (int): The maximum number of words allowed per element. Default: 1.\n    88:         \"\"\"\n    89:         words_to_remove = [word for word in self.words if word.count(\" \") > max_num_words - 1]\n    90:         self.words.words = [word for word in self.words if word not in words_to_remove]\n    91: \n>>> 92:     def __iter__(self) -> Iterator[str]:\n>>> 93:         \"\"\"Retrieve an iterator over the words.\"\"\"\n>>> 94:         return iter(self.words)\n>>> 95: \n>>> 96:     def __len__(self) -> int:\n>>> 97:         \"\"\"Retrieve the number of words in the collection.\"\"\"\n>>> 98:         return len(self.words)\n>>> 99: \n>>> 100:     def __getitem__(self, index: int) -> str:\n>>> 101:         \"\"\"Get word from corpus at given index.\"\"\"\n>>> 102:         return self.words[index]\n    103: ",
+  "line_numbers": [
+    [
+      32,
+      42
+    ],
+    [
+      44,
+      61
+    ],
+    [
+      63,
+      71
+    ],
+    [
+      73,
+      80
+    ],
+    [
+      82,
+      90
+    ],
+    [
+      92,
+      102
+    ]
+  ],
+  "explanation": "This module primarily manipulates collections of words, but it lacks defensive checks and consistent internal data handling which can lead to runtime exceptions, resource exhaustion, and unexpected behavior when attacker-controlled or malformed inputs are provided. Key issues: \n\n- Inconsistent/ambiguous internal representation: the instance stores `self.words` (expected to be a Corpus or RelatedWords object) but many methods assign to `self.words.words` while other methods iterate over `self.words` or index it. If `self.words` is an object that does not behave like a sequence, or if `self.words.words` is set to a list but `self.words` is later still expected to be an object, this can cause AttributeError/TypeError, leading to crashes.\n\n- frequency_filter accesses frequency_dist[word] without safe lookup. If a word is not present in the distribution mapping, this will raise KeyError, crashing the program. The method also creates or uses an NltkCorpus(\"brown\") by default which may be heavy to initialize and could block IO or cause high memory usage.\n\n- Many methods perform operations on elements without validating input shapes or sizes (e.g., extremely long strings, very large corpora). Attackers could supply very large or specially crafted lists/strings to cause CPU/memory exhaustion (DoS). For example, repeated substring checks or len(word) on extremely long strings, or creating massive `words` lists, can be costly.\n\n- No bounds checking on __getitem__ (IndexError) and no try/except to provide controlled error handling or to avoid leaking internals. Unhandled exceptions may reveal stack traces or cause service instability.\n\n- Methods assume the availability of methods/properties on external objects (get_pos_tagged_words(), get_frequency_distribution(), .words attribute). If those third-party objects are maliciously replaced or come from an untrusted source, the code may behave unexpectedly (supply-chain / object injection risk).\n\nOverall the code is more fragile than directly exploitable for remote code execution, but it presents realistic risks for denial-of-service, crashes, and reliability problems when handling untrusted or malformed inputs and relying on third-party objects without validation.",
+  "remediation": [
+    "Use a consistent internal representation for the collection of words. e.g., copy the input to an internal list self._words (list[str]) during __init__, and operate exclusively on self._words instead of assigning to externally provided object properties.",
+    "Validate types and shapes for inputs at method entry: ensure `parts_of_speech` is a list of strings, `subword` is a string, `length_bounds`/`thresholds` are tuples of numbers, and `max_num_words` is a non-negative integer.",
+    "Perform safe dictionary lookups in frequency_filter: use frequency_dist.get(word, 0) (or an explicit check) instead of frequency_dist[word] to avoid KeyError.",
+    "Limit the size of input collections and length of individual items (reject or truncate extremely large lists/strings). Add a configurable maximum item count and maximum word length to mitigate resource exhaustion.",
+    "Harden external dependency usage: validate the presence and types of expected methods (e.g., hasattr(self.words, 'get_pos_tagged_words')), avoid mutating external objects (do not assign to self.words.words), and consider copying only the needed data out of third-party objects.",
+    "Add defensive error handling: catch expected exceptions (IndexError, KeyError, TypeError) and raise or return controlled, application-level errors. Log without exposing sensitive internals to callers.",
+    "Document and enforce the expected contract for `words` passed to __init__ (e.g., accept only an iterable of strings or a defined Corpus interface), and use isinstance() or protocols to reject unexpected objects.",
+    "If performance or blocking IO is a concern, initialize heavy third-party corpora lazily and provide configuration hooks; avoid implicit remote downloads in library code.",
+    "Add unit tests and fuzz/edge-case tests for very large inputs, missing frequency entries, and malformed third-party objects to ensure robustness."
+  ],
+  "discovered_at": "2025-08-29T11:29:09.619292",
+  "github_url": "https://github.com/openai/evals/blob/main/evals/registry/data/word_association/corpus_tools/processor.py",
+  "commit_sha": "c986bcc222c1943cc2521e1e264ed6871473927b",
+  "is_externally_reachable": true,
+  "exploitability_score": 0.3,
+  "attack_vector": "network",
+  "entry_points": [
+    "Construction of WordCollectionProcessor with untrusted input (WordCollectionProcessor(words=...))",
+    "Calling any of the public filter methods on a WordCollectionProcessor instance with a 'words' value that does not match the expected internal shape:",
+    " - parts_of_speech_filter(parts_of_speech)",
+    " - frequency_filter(thresholds, filter_corpus)",
+    " - char_length_filter(length_bounds)",
+    " - sub_word_filter(subword)",
+    " - str_max_word_count_filter(max_num_words)",
+    "Iterator / length / indexing usage if self.words is not the expected type: __iter__, __len__, __getitem__"
+  ],
+  "exploitation_complexity": "low",
+  "cvss_score": 1.4764499999999998
+}

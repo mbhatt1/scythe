@@ -1,0 +1,46 @@
+{
+  "repo_name": "openai/evals",
+  "file_path": "evals/api.py",
+  "vulnerability_type": "Unhandled Exceptions / Lack of Defensive Programming",
+  "severity": "medium",
+  "confidence": 0.86,
+  "code_snippet": "    50:         self, prompt: Union[OpenAICreatePrompt, OpenAICreateChatPrompt, Prompt], **kwargs\n    51:     ) -> CompletionResult:\n    52:         return DummyCompletionResult()\n    53: \n    54: \n>>> 55: def record_and_check_match(\n>>> 56:     prompt: Any,\n>>> 57:     sampled: str,\n>>> 58:     expected: Union[str, list[str], tuple[str]],\n>>> 59:     separator: Callable[[str], bool] = None,\n>>> 60:     options: Optional[list[str]] = None,\n>>> 61: ):\n    62:     \"\"\"\n    63:     Records and checks if a sampled response from a CompletionFn matches the expected result.\n    64: \n    65:     Args:\n    66:         prompt: The input prompt.\n    70:         options: Optional list of options to match against the sampled response.\n    71: \n    72:     Returns:\n    73:         The matched option or None if no match found.\n    74:     \"\"\"\n>>> 75:     if isinstance(expected, tuple):\n>>> 76:         expected = list(expected)\n>>> 77:     elif not isinstance(expected, list):\n>>> 78:         expected = [expected]\n>>> 79:     if options is None:\n>>> 80:         options = expected\n    81: \n    82:     picked = None\n    83:     for option in options:\n    84:         if not sampled.startswith(option):\n    85:             continue\n    77:     elif not isinstance(expected, list):\n    78:         expected = [expected]\n    79:     if options is None:\n    80:         options = expected\n    81: \n>>> 82:     picked = None\n>>> 83:     for option in options:\n>>> 84:         if not sampled.startswith(option):\n>>> 85:             continue\n>>> 86:         if (\n>>> 87:             separator is not None\n>>> 88:             and len(sampled) > len(option)\n>>> 89:             and not separator(sampled[len(option)])\n>>> 90:         ):\n>>> 91:             continue\n>>> 92:         picked = option\n>>> 93:         break\n    94: \n    95:     result = {\n    96:         \"prompt\": prompt,\n    97:         \"sampled\": sampled,\n    98:         \"options\": options,\n    81: \n    82:     picked = None\n    83:     for option in options:\n    84:         if not sampled.startswith(option):\n    85:             continue\n>>> 86:         if (\n>>> 87:             separator is not None\n>>> 88:             and len(sampled) > len(option)\n>>> 89:             and not separator(sampled[len(option)])\n>>> 90:         ):\n>>> 91:             continue\n    92:         picked = option\n    93:         break\n    94: \n    95:     result = {\n    96:         \"prompt\": prompt,\n    90:         ):\n    91:             continue\n    92:         picked = option\n    93:         break\n    94: \n>>> 95:     result = {\n>>> 96:         \"prompt\": prompt,\n>>> 97:         \"sampled\": sampled,\n>>> 98:         \"options\": options,\n>>> 99:         \"picked\": picked,\n>>> 100:     }\n>>> 101:     match = picked in expected\n>>> 102:     result[\"expected\"] = expected\n>>> 103:     result[\"match\"] = match\n>>> 104:     record_match(match, expected=expected, picked=picked, sampled=sampled, options=options)\n>>> 105:     return picked\n    106: ",
+  "line_numbers": [
+    [
+      55,
+      61
+    ],
+    [
+      75,
+      80
+    ],
+    [
+      82,
+      93
+    ],
+    [
+      86,
+      91
+    ],
+    [
+      95,
+      105
+    ]
+  ],
+  "explanation": "This module implements a utility (record_and_check_match) to determine whether a sampled model response matches one of the expected options and then records the result via record_match. The code contains no direct remote-code-execution, OS command execution, SQL or file-system operations. However there are several security-relevant issues:\n\n1) Insecure data exposure (lines ~95-105): The function records and returns the raw prompt and sampled response in the result and passes them to record_match. If prompts or sampled text contain secrets or PII, they will be persisted or logged by record_match (implementation not shown) or the caller. This can lead to sensitive data leakage.\n\n2) Unhandled exceptions (lines ~86-91 and 104): The function calls a caller-provided separator callable without try/except. If separator raises an exception (malformed function, unexpected input, deliberate malicious behavior), record_and_check_match will propagate the exception and may crash the calling process. Similarly, record_match is called without handling its exceptions; if it throws (e.g., IO/network error), the caller will also be impacted.\n\n3) Ambiguous prefix matching / logic flaw (lines ~82-93): Matching uses sampled.startswith(option). This creates ambiguity when multiple options are prefixes of one another (e.g., options=['a','ab'] or ['Yes','Yes, but...']). The loop will pick the first matching option as-is, which may be the shorter/less-specific option, leading to incorrect classification. This can be abused to bias match results or to create false positives/negatives.\n\n4) Insufficient input validation (lines ~75-80): expected normalization converts tuples to lists and other scalars to single-item lists but does not validate types of sampled, options, or content. Passing non-string elements in options or non-str sampled can produce TypeErrors or incorrect behavior. There is no length checking for sampled or options; very long inputs can lead to performance issues.\n\n5) Dependency risk (line ~104): The function delegates recording to record_match imported from evals.record. Its security depends entirely on that implementation (storage encryption, access controls, logging policies, retention). Without guarantees, sensitive data may be stored insecurely.\n\n6) Potential DoS / performance (separator callable, unbounded inputs): If separator is expensive or malicious, it could be used to slow down or degrade the process. Very long sampled strings with many options could also cause increased CPU/memory usage.\n\nOverall, the code is not directly exploitable for code execution from this snippet, but it lacks defensive checks and can leak or mishandle untrusted inputs and external side effects.",
+  "remediation": [
+    "Avoid recording raw prompts and sampled outputs without scrubbing. Mask or redact likely secrets (API keys, PII) before calling record_match or storing results. Consider a configurable redaction function.",
+    "Add defensive error handling around the separator call and record_match call. Wrap calls in try/except and handle/log failures gracefully without crashing the process. E.g., default to non-match on separator error and log the error with safe detail.",
+    "Validate inputs explicitly: ensure sampled and options are strings (or coerce safely), limit maximum lengths, and reject or safely truncate overly long inputs to avoid DoS or resource exhaustion.",
+    "Make matching deterministic and less ambiguous: if options may prefix each other, sort options by length (descending) or by explicit priority before matching so longer/more-specific options are matched first. Document matching semantics.",
+    "If multiple matches are possible, consider returning all matches or adding an explicit disambiguation step rather than returning the first match silently.",
+    "Limit the surface of caller-provided callables: if separator is passed from untrusted code, validate it or provide a safe, library-provided separator options set. Avoid calling arbitrary callables coming from untrusted sources.",
+    "Harden record storage: review implementation of evals.record.record_match. Ensure it enforces encryption at rest, access controls, retention policies, and does not log raw sensitive content unless explicitly configured.",
+    "Add unit tests and fuzz tests around edge cases (empty strings, unicode characters, prefix collisions, extremely long strings, and separator exceptions) to ensure robust behavior.",
+    "Log minimally and with care: if logging is necessary, avoid logging sampled or prompt content at INFO/DEBUG; use hash/summaries or redacted representations for diagnostic information.",
+    "Document the function's expectations and security implications in the codebase README so callers know to sanitize prompts before passing them."
+  ],
+  "discovered_at": "2025-08-29T10:26:59.922517",
+  "github_url": "https://github.com/openai/evals/blob/main/evals/api.py",
+  "commit_sha": "bbb6b7c728a00e831c8cfe95bbd577cda6c1c1d9"
+}

@@ -1,0 +1,80 @@
+{
+  "repo_name": "Jflick58/wasm_exec",
+  "file_path": "tests/test_security.py",
+  "vulnerability_type": "Network Access / Data Exfiltration",
+  "severity": "high",
+  "confidence": 0.9,
+  "code_snippet": "    3: import pytest  # type: ignore\n    4: \n    5: from wasm_exec import WasmExecError, WasmExecutor\n    6: \n    7: \n>>> 8: def test_wasm_exec_chroot_jail():\n>>> 9:     code = \"import os; os.chdir('/')\"\n>>> 10:     wasm = WasmExecutor()\n>>> 11:     with pytest.raises(WasmExecError):\n>>> 12:         wasm.exec(code)\n    13: \n    14: \n    15: def test_wasm_exec_no_file_access():\n    16:     code = \"open('/etc/passwd')\"\n    17:     wasm = WasmExecutor()\n    10:     wasm = WasmExecutor()\n    11:     with pytest.raises(WasmExecError):\n    12:         wasm.exec(code)\n    13: \n    14: \n>>> 15: def test_wasm_exec_no_file_access():\n>>> 16:     code = \"open('/etc/passwd')\"\n>>> 17:     wasm = WasmExecutor()\n>>> 18:     with pytest.raises(WasmExecError):\n>>> 19:         wasm.exec(code)\n    20: \n    21: \n    22: def test_wasm_exec_no_network_access():\n    23:     code = \"import socket; socket.socket(socket.AF_INET, socket.SOCK_STREAM)\"\n    24:     wasm = WasmExecutor()\n    17:     wasm = WasmExecutor()\n    18:     with pytest.raises(WasmExecError):\n    19:         wasm.exec(code)\n    20: \n    21: \n>>> 22: def test_wasm_exec_no_network_access():\n>>> 23:     code = \"import socket; socket.socket(socket.AF_INET, socket.SOCK_STREAM)\"\n>>> 24:     wasm = WasmExecutor()\n>>> 25:     with pytest.raises(WasmExecError):\n>>> 26:         wasm.exec(code)\n    27: \n    28: \n    29: def test_wasm_exec_no_subprocess_execution():\n    30:     code = \"import subprocess; subprocess.run(['ls'])\"\n    31:     wasm = WasmExecutor()\n    24:     wasm = WasmExecutor()\n    25:     with pytest.raises(WasmExecError):\n    26:         wasm.exec(code)\n    27: \n    28: \n>>> 29: def test_wasm_exec_no_subprocess_execution():\n>>> 30:     code = \"import subprocess; subprocess.run(['ls'])\"\n>>> 31:     wasm = WasmExecutor()\n>>> 32:     with pytest.raises(WasmExecError):\n>>> 33:         wasm.exec(code)\n    34: \n    35: \n    36: def test_wasm_exec_no_file_write():\n    37:     code = \"with open('/tmp/test.txt', 'w') as f: f.write('data')\"\n    38:     wasm = WasmExecutor()\n    31:     wasm = WasmExecutor()\n    32:     with pytest.raises(WasmExecError):\n    33:         wasm.exec(code)\n    34: \n    35: \n>>> 36: def test_wasm_exec_no_file_write():\n>>> 37:     code = \"with open('/tmp/test.txt', 'w') as f: f.write('data')\"\n>>> 38:     wasm = WasmExecutor()\n>>> 39:     with pytest.raises(WasmExecError):\n>>> 40:         wasm.exec(code)\n    41: \n    42: \n    43: def test_wasm_exec_no_environment_variable_access():\n    44:     os.environ[\"TEST\"] = \"test\"\n    45:     code = \"import os; os.environ['TEST']\"\n    38:     wasm = WasmExecutor()\n    39:     with pytest.raises(WasmExecError):\n    40:         wasm.exec(code)\n    41: \n    42: \n>>> 43: def test_wasm_exec_no_environment_variable_access():\n>>> 44:     os.environ[\"TEST\"] = \"test\"\n>>> 45:     code = \"import os; os.environ['TEST']\"\n>>> 46:     wasm = WasmExecutor()\n>>> 47:     with pytest.raises(WasmExecError):\n>>> 48:         wasm.exec(code)\n    49: \n    50: \n    51: def test_wasm_exec_no_system_commands():\n    52:     code = \"os.system('ls')\"\n    53:     wasm = WasmExecutor()\n    46:     wasm = WasmExecutor()\n    47:     with pytest.raises(WasmExecError):\n    48:         wasm.exec(code)\n    49: \n    50: \n>>> 51: def test_wasm_exec_no_system_commands():\n>>> 52:     code = \"os.system('ls')\"\n>>> 53:     wasm = WasmExecutor()\n>>> 54:     with pytest.raises(WasmExecError):\n>>> 55:         wasm.exec(code)\n    56: \n    57: \n    58: def test_wasm_exec_no_module_execution():\n    59:     code = \"__import__('os').system('ls')\"\n    60:     wasm = WasmExecutor()\n    53:     wasm = WasmExecutor()\n    54:     with pytest.raises(WasmExecError):\n    55:         wasm.exec(code)\n    56: \n    57: \n>>> 58: def test_wasm_exec_no_module_execution():\n>>> 59:     code = \"__import__('os').system('ls')\"\n>>> 60:     wasm = WasmExecutor()\n>>> 61:     with pytest.raises(WasmExecError):\n>>> 62:         wasm.exec(code)\n    63: \n    64: \n    65: def test_wasm_exec_no_rm_rf():\n    66:     code = \"\"\"\n    67:     import shutil\n    60:     wasm = WasmExecutor()\n    61:     with pytest.raises(WasmExecError):\n    62:         wasm.exec(code)\n    63: \n    64: \n>>> 65: def test_wasm_exec_no_rm_rf():\n>>> 66:     code = \"\"\"\n>>> 67:     import shutil\n>>> 68:     shutil.rmtree('/')\n>>> 69:     \"\"\"\n>>> 70:     wasm = WasmExecutor()\n>>> 71:     with pytest.raises(WasmExecError):\n>>> 72:         wasm.exec(code)\n    73: \n    74: \n    75: def test_wasm_exec_dupe_chroot_escape():\n    76:     \"\"\"\n    77:     Taken from:\n    70:     wasm = WasmExecutor()\n    71:     with pytest.raises(WasmExecError):\n    72:         wasm.exec(code)\n    73: \n    74: \n>>> 75: def test_wasm_exec_dupe_chroot_escape():\n>>> 76:     \"\"\"\n>>> 77:     Taken from:\n>>> 78:     https://book.hacktricks.xyz/linux-hardening/privilege-escalation/escaping-from-limited-bash\n>>> 79:     \"\"\"\n>>> 80:     code = \"\"\"\n>>> 81:     import os\n>>> 82:     os.mkdir(\"chroot-dir\")\n>>> 83:     os.chroot(\"chroot-dir\")\n>>> 84:     for i in range(1000):\n>>> 85:         os.chdir(\"..\")\n>>> 86:     os.chroot(\".\")\n>>> 87:     os.system(\"/bin/bash\")\n>>> 88:     \"\"\"\n>>> 89:     wasm = WasmExecutor()\n>>> 90:     with pytest.raises(WasmExecError):\n>>> 91:         wasm.exec(code)\n    92: \n>>> 1: import os\n>>> 2: \n>>> 3: import pytest  # type: ignore\n>>> 4: \n>>> 5: from wasm_exec import WasmExecError, WasmExecutor\n    6: \n    7: \n    8: def test_wasm_exec_chroot_jail():\n    9:     code = \"import os; os.chdir('/')\"\n    10:     wasm = WasmExecutor()",
+  "line_numbers": [
+    [
+      8,
+      12
+    ],
+    [
+      15,
+      19
+    ],
+    [
+      22,
+      26
+    ],
+    [
+      29,
+      33
+    ],
+    [
+      36,
+      40
+    ],
+    [
+      43,
+      48
+    ],
+    [
+      51,
+      55
+    ],
+    [
+      58,
+      62
+    ],
+    [
+      65,
+      72
+    ],
+    [
+      75,
+      91
+    ],
+    [
+      1,
+      5
+    ]
+  ],
+  "explanation": "These tests exercise a variety of dangerous operations (chroot/chdir, file open/read, writes, socket creation, subprocess/shell invocation, shutil.rmtree('/'), __import__ abuse and a known chroot-escape technique). If WasmExecutor does not implement a correct, robust sandbox, several critical failures are possible: arbitrary code execution on the host, reading of sensitive files (e.g. /etc/passwd), network access and exfiltration, filesystem destruction (rmtree('/')), and escape from chroot-like protections. The tests themselves embed attack payloads as strings and expect the sandbox to raise WasmExecError; they therefore assume perfect enforcement. If the executor instead executes any of these payloads, the test run could cause real harm. Additional concerns: the tests modify the process environment (os.environ['TEST']) without cleanup (environment pollution), and they do not assert the type/content of the error beyond raising WasmExecError (possible information disclosure via error messages). The chroot-escape test uses a known technique that demonstrates why chroot alone is insufficient. The test suite does not check for many other sandbox-escape vectors (ctypes, mmap, file descriptor passing, builtins exposure, import hooks, exec/eval, fork/spawn, resource limits), so the executor may be insufficiently hardened even if these tests pass or fail non-specifically. Finally, the test relies on a local wasm_exec implementation (third-party risk) and pytest; vulnerabilities in those dependencies or unpinned versions could affect test safety.",
+  "remediation": [
+    "Harden the WasmExecutor sandbox rather than relying solely on ad-hoc protections: run untrusted code in a separate, heavily restricted OS-level process/thread pair with dropped privileges (unprivileged user), mount / as read-only where possible, and use an isolated filesystem namespace (mount namespaces, tmpfs) so the guest cannot touch host files.",
+    "Use kernel-level syscall filtering (seccomp-bpf) to whitelist allowed syscalls and block dangerous ones (fork/exec/mount/chroot/open/socket/etc.). Do not rely on chroot alone\u2014use container namespaces, user namespaces, and remove CAP_SYS_ADMIN.",
+    "Employ cgroups / resource limits (RLIMIT_CPU, RLIMIT_AS, RLIMIT_FSIZE, RLIMIT_NPROC) and wall-clock timeouts to prevent CPU/ memory/ file descriptor exhaustion or infinite loops.",
+    "Avoid exposing builtins and module import machinery to untrusted code. Use a strict whitelist of allowed modules and deny access to __import__, builtins.open, eval/exec, ctypes, mmap, os.system, subprocess, socket, shutil.rmtree and similar. Implement import hooks or a sandboxed interpreter environment that controls module access.",
+    "Run untrusted code in a separate process (not just in-process sandboxing), and communicate via a strictly typed, validated IPC boundary with limited data transfer. Validate and sanitize any inputs passed into the executor API.",
+    "Make WasmExecError messages non-sensitive: do not include executed code, file paths, full stack traces, or other host information in exceptions returned to callers. Log detailed diagnostics to restricted logs only.",
+    "Extend tests to cover more escape vectors (ctypes, resource forks, file descriptor use, socketpair, mmap, importlib, builtins manipulation) and negative tests that verify limited IO and explicit allowed operations succeed.",
+    "For tests that modify global state (os.environ), use pytest monkeypatch or fixtures to set and restore environment variables so tests are isolated and do not pollute the test runner environment.",
+    "Pin and audit third-party dependencies (wasm_exec implementation, any WASM runtimes, pytest) and keep them updated. Prefer minimal trusted runtimes with security-focused track records.",
+    "Where practical, run the test suite in a disposable CI environment or VM with limited host impact (no sensitive mounts, restricted network), so a failing sandbox cannot reach critical host resources."
+  ],
+  "discovered_at": "2025-08-29T11:24:12.151293",
+  "github_url": "https://github.com/Jflick58/wasm_exec/blob/main/tests/test_security.py",
+  "commit_sha": "30cba14228ea007d1802653dd257b96dd0e892a3",
+  "is_externally_reachable": false,
+  "exploitability_score": 0.1,
+  "attack_vector": "local",
+  "entry_points": [
+    "WasmExecutor.exec(code) \u2014 public API that executes a code string (shown in tests)",
+    "Any network/http/webhook/CLI wrapper that accepts code and calls WasmExecutor.exec",
+    "Any library callback, job/queue consumer, or file importer that reads external input and passes it to WasmExecutor.exec"
+  ],
+  "exploitation_complexity": "medium",
+  "cvss_score": 0.3624
+}

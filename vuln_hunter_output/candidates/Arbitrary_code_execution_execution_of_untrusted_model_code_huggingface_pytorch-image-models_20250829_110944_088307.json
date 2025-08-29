@@ -1,0 +1,56 @@
+{
+  "repo_name": "huggingface/pytorch-image-models",
+  "file_path": "timm/utils/onnx.py",
+  "vulnerability_type": "Arbitrary code execution (execution of untrusted model code)",
+  "severity": "high",
+  "confidence": 0.8,
+  "code_snippet": "    1: from typing import Optional, Tuple, List\n    2: \n    3: import torch\n    4: \n    5: \n>>> 6: def onnx_forward(onnx_file, example_input):\n>>> 7:     import onnxruntime\n>>> 8: \n>>> 9:     sess_options = onnxruntime.SessionOptions()\n>>> 10:     session = onnxruntime.InferenceSession(onnx_file, sess_options)\n>>> 11:     input_name = session.get_inputs()[0].name\n>>> 12:     output = session.run([], {input_name: example_input.numpy()})\n>>> 13:     output = output[0]\n>>> 14:     return output\n    15: \n    16: \n    17: def onnx_export(\n    18:         model: torch.nn.Module,\n    19:         output_file: str,\n    39:         model.train()\n    40:     else:\n    41:         training_mode = torch.onnx.TrainingMode.EVAL\n    42:         model.eval()\n    43: \n>>> 44:     if example_input is None:\n>>> 45:         if not input_size:\n>>> 46:             assert hasattr(model, 'default_cfg'), 'Cannot file model default config, input size must be provided'\n>>> 47:             input_size = model.default_cfg.get('input_size')\n>>> 48:         example_input = torch.randn((batch_size,) + input_size, requires_grad=training)\n>>> 49: \n    50:     # Run model once before export trace, sets padding for models with Conv2dSameExport. This means\n    51:     # that the padding for models with Conv2dSameExport (most models with tf_ prefix) is fixed for\n    52:     # the input img_size specified in this script.\n    53: \n    54:     # Opset >= 11 should allow for dynamic padding, however I cannot get it to work due to\n    52:     # the input img_size specified in this script.\n    53: \n    54:     # Opset >= 11 should allow for dynamic padding, however I cannot get it to work due to\n    55:     # issues in the tracing of the dynamic padding or errors attempting to export the model after jit\n    56:     # scripting it (an approach that should work). Perhaps in a future PyTorch or ONNX versions...\n>>> 57:     with torch.inference_mode():\n>>> 58:         original_out = model(example_input)\n>>> 59: \n    60:     input_names = input_names or [\"input0\"]\n    61:     output_names = output_names or [\"output0\"]\n    62: \n    63:     dynamic_axes = {'input0': {0: 'batch'}, 'output0': {0: 'batch'}}\n    64:     if dynamic_size:\n    75:         export_output = torch.onnx.dynamo_export(\n    76:             model,\n    77:             example_input,\n    78:             export_options=export_options,\n    79:         )\n>>> 80:         export_output.save(output_file)\n>>> 81:     else:\n>>> 82:         torch.onnx.export(\n>>> 83:             model,\n>>> 84:             example_input,\n>>> 85:             output_file,\n    86:             training=training_mode,\n    87:             export_params=True,\n    88:             verbose=verbose,\n    89:             input_names=input_names,\n    90:             output_names=output_names,\n    77:             example_input,\n    78:             export_options=export_options,\n    79:         )\n    80:         export_output.save(output_file)\n    81:     else:\n>>> 82:         torch.onnx.export(\n>>> 83:             model,\n>>> 84:             example_input,\n>>> 85:             output_file,\n>>> 86:             training=training_mode,\n>>> 87:             export_params=True,\n>>> 88:             verbose=verbose,\n>>> 89:             input_names=input_names,\n>>> 90:             output_names=output_names,\n>>> 91:             keep_initializers_as_inputs=keep_initializers,\n>>> 92:             dynamic_axes=dynamic_axes,\n>>> 93:             opset_version=opset,\n>>> 94:             operator_export_type=export_type\n>>> 95:         )\n    96: \n    97:     if check:\n    98:         onnx_model = onnx.load(output_file)\n    99:         onnx.checker.check_model(onnx_model, full_check=True)  # assuming throw on error\n    100:         if check_forward and not training:\n    93:             opset_version=opset,\n    94:             operator_export_type=export_type\n    95:         )\n    96: \n    97:     if check:\n>>> 98:         onnx_model = onnx.load(output_file)\n>>> 99:         onnx.checker.check_model(onnx_model, full_check=True)  # assuming throw on error\n>>> 100:         if check_forward and not training:\n>>> 101:             import numpy as np\n>>> 102:             onnx_out = onnx_forward(output_file, example_input)\n>>> 103:             np.testing.assert_almost_equal(original_out.numpy(), onnx_out, decimal=3)\n    104: \n    105: ",
+  "line_numbers": [
+    [
+      6,
+      14
+    ],
+    [
+      44,
+      49
+    ],
+    [
+      57,
+      59
+    ],
+    [
+      80,
+      85
+    ],
+    [
+      82,
+      95
+    ],
+    [
+      98,
+      103
+    ]
+  ],
+  "explanation": "This utility performs model export and ONNX inference using unvalidated inputs and third-party libraries, which creates multiple security risks:\n\n1) Execution of untrusted model code (lines 57-58): the call original_out = model(example_input) executes the provided PyTorch model's forward() code (and any hooks). If the model object is attacker-controlled, arbitrary Python code can run in the process context leading to arbitrary code execution.\n\n2) Loading and executing ONNX models (lines 9-12 and 98-102): onnxruntime.InferenceSession(onnx_file, ...) and onnx.load(output_file) parse and operate on ONNX files. Parsing crafted ONNX files or invoking ONNX runtime can trigger vulnerabilities in native code, custom ops, or lead to uncontrolled behavior (native-level crashes, RCE in extreme cases, or DoS). There is no validation of the provenance of onnx_file or the loaded model.\n\n3) Arbitrary file overwrite / path injection (lines 80-85): export_output.save(output_file) and torch.onnx.export(..., output_file, ...) write user-supplied output_file paths without validation. If output_file is attacker-controlled, the function can overwrite arbitrary files subject to process permissions (path traversal, overwriting critical files), or be used to place malicious payloads.\n\n4) Denial of Service risks (multiple places): operations like torch.onnx.export, torch.onnx.dynamo_export, model(example_input), onnx.checker.check_model, and onnxruntime inference are CPU-/memory-intensive and may take a long time. There are no resource/time limits or input size checks. An attacker-supplied large model or specially crafted model could exhaust memory or CPU resources.\n\n5) Use of assert for input validation (line 46): the code uses assert to ensure model.default_cfg exists. Assert statements can be disabled when Python is run with -O, leading to bypass of this check and potential unexpected behavior. This is an incorrect mechanism for runtime input validation.\n\n6) Information disclosure via uncaught exceptions: there is no try/except around external calls. Exceptions from torch, onnx, onnxruntime, or filesystem operations will propagate and may reveal stack traces and environment information to callers.\n\n7) Third-party dependency risk: the module depends on torch, onnx, onnxruntime and numpy. Known or future vulnerabilities in those native libraries (especially ONNX runtime native code and custom op providers) may be exploitable through the exposed code paths.\n\nData flow highlights:\n- onnx_file (external filename/contents) -> onnxruntime.InferenceSession (lines 9-12) -> session.run -> returned output (line 12-14)\n- model object and example_input (external objects) -> model(example_input) (lines 57-58) -> original_out used for forward-checking\n- output_file (external path) -> torch.onnx.export / export_output.save (lines 80-85 / 82-95) -> file system write -> onnx.load (line 98)\n\nThese flows show unvalidated external data reaching execution points (model execution, native library parsing, and filesystem writes) without authentication, authorization, or sandboxing controls.",
+  "remediation": [
+    "Treat models and ONNX files as untrusted: do not execute or load them in-process without isolation. Run export/import/inference in a sandboxed environment (separate process, container, or VM) with least privilege, limited CPU/memory, and no access to sensitive filesystem locations.",
+    "Validate and canonicalize output_file paths before writing. Use a controlled output directory, create files using secure temporary files (e.g., tempfile.NamedTemporaryFile with appropriate dir), and perform an atomic rename into the final location after validation. Reject paths that are absolute or contain traversal components if not explicitly allowed.",
+    "Require explicit authorization for any operation that writes files or executes models. Ensure callers are authenticated and allowed to perform export or inference actions.",
+    "Limit resource consumption: enforce timeouts, use worker processes with resource limits (ulimit/cgroups), and validate model size and complexity before attempting expensive operations.",
+    "Avoid using assert for runtime validation. Replace with explicit checks that raise meaningful exceptions (e.g., if not hasattr(model, 'default_cfg'): raise ValueError(...)).",
+    "Sanitize and validate inputs: check that example_input is a torch.Tensor when expected, that input shapes are within allowed bounds, and that opset and other parameters are from allowed sets.",
+    "Catch and handle exceptions around external library calls; sanitize error messages before returning them to untrusted callers to avoid leaking stack traces and environment details.",
+    "Pin and regularly update third-party dependencies (torch, onnx, onnxruntime, numpy). Monitor CVE advisories for these packages and their native components and apply security patches promptly.",
+    "If ONNX runtime must be used on untrusted models, restrict providers and disable unneeded custom operator providers. Consider running onnx.checker on the model before runtime loading (but still in a sandboxed process), and verify model graph size/complexity.",
+    "Document that this API is unsafe for untrusted inputs and ensure callers are aware; provide a 'safe' wrapper that enforces sandboxing and path constraints for production usage."
+  ],
+  "discovered_at": "2025-08-29T11:09:03.087975",
+  "github_url": "https://github.com/huggingface/pytorch-image-models/blob/main/timm/utils/onnx.py",
+  "commit_sha": "22a357cb5a9853c99dea084e57a3df0997b0c5be",
+  "is_externally_reachable": false,
+  "exploitability_score": 0.0,
+  "attack_vector": "local",
+  "entry_points": [],
+  "exploitation_complexity": "high",
+  "cvss_score": 0.0
+}

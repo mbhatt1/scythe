@@ -1,0 +1,62 @@
+{
+  "repo_name": "amoffat/sh",
+  "file_path": "dev_scripts/changelog_extract.py",
+  "vulnerability_type": "Information disclosure via unhandled exceptions / stack traces",
+  "severity": "medium",
+  "confidence": 0.9,
+  "code_snippet": "    6: THIS_DIR = Path(__file__).parent\n    7: CHANGELOG = THIS_DIR.parent / \"CHANGELOG.md\"\n    8: \n    9: \n    10: def fetch_changes(changelog: Path, version: str) -> Iterable[str]:\n>>> 11:     with open(changelog, \"r\") as f:\n>>> 12:         lines = f.readlines()\n    13: \n    14:     found_a_change = False\n    15:     aggregate = False\n    16:     for line in lines:\n    17:         if line.startswith(f\"## {version}\"):\n    12:         lines = f.readlines()\n    13: \n    14:     found_a_change = False\n    15:     aggregate = False\n    16:     for line in lines:\n>>> 17:         if line.startswith(f\"## {version}\"):\n>>> 18:             aggregate = True\n    19: \n    20:         if aggregate:\n    21:             if line.startswith(\"-\"):\n    22:                 line = re.sub(r\"-\\s*\", \"\", line).strip()\n    23:                 found_a_change = True\n    17:         if line.startswith(f\"## {version}\"):\n    18:             aggregate = True\n    19: \n    20:         if aggregate:\n    21:             if line.startswith(\"-\"):\n>>> 22:                 line = re.sub(r\"-\\s*\", \"\", line).strip()\n>>> 23:                 found_a_change = True\n>>> 24:                 yield line\n    25:             elif found_a_change:\n    26:                 aggregate = False\n    27: \n    28:     return changes\n    29: \n    23:                 found_a_change = True\n    24:                 yield line\n    25:             elif found_a_change:\n    26:                 aggregate = False\n    27: \n>>> 28:     return changes\n    29: \n    30: \n    31: version = sys.argv[1].strip()\n    32: changes = fetch_changes(CHANGELOG, version)\n    33: if not changes:\n    26:                 aggregate = False\n    27: \n    28:     return changes\n    29: \n    30: \n>>> 31: version = sys.argv[1].strip()\n    32: changes = fetch_changes(CHANGELOG, version)\n    33: if not changes:\n    34:     exit(1)\n    35: \n    36: for change in changes:\n    28:     return changes\n    29: \n    30: \n    31: version = sys.argv[1].strip()\n    32: changes = fetch_changes(CHANGELOG, version)\n>>> 33: if not changes:\n>>> 34:     exit(1)\n    35: \n    36: for change in changes:\n    37:     print(\"- \" + change)\n    38: \n    31: version = sys.argv[1].strip()\n    32: changes = fetch_changes(CHANGELOG, version)\n    33: if not changes:\n    34:     exit(1)\n    35: \n>>> 36: for change in changes:\n>>> 37:     print(\"- \" + change)\n    38: ",
+  "line_numbers": [
+    [
+      11,
+      12
+    ],
+    [
+      17,
+      18
+    ],
+    [
+      22,
+      24
+    ],
+    [
+      28,
+      28
+    ],
+    [
+      31,
+      31
+    ],
+    [
+      33,
+      34
+    ],
+    [
+      36,
+      37
+    ]
+  ],
+  "explanation": "This small script contains multiple correctness and robustness issues that have security implications in practice. Key problems: \n\n1) Unchecked command-line input (line 31): sys.argv[1] is accessed without verifying that an argument was provided. If the script is invoked without arguments, this raises IndexError and will produce an unhandled stack trace (information disclosure). The value from sys.argv is used directly to match changelog headers without validation or sanitization.\n\n2) Generator / return bug (line 28): fetch_changes() uses yield so it is a generator function. At the end it tries to 'return changes' but 'changes' is not defined, causing a NameError the first time the generator is exhausted. This is an unhandled exception that will crash the script and may leak stack traces or other environment details. This is a logic bug rather than an injection issue, but it creates an availability and info-disclosure problem.\n\n3) Incorrect emptiness check for generator (line 33): The code does 'if not changes:' expecting to detect that no matching changelog entries were found. 'changes' is a generator object; its boolean value is always True, so this check never behaves as intended. This can cause incorrect exit codes and downstream behavior.\n\n4) File handling risks (line 11): open() uses the platform default encoding and does not handle FileNotFoundError, PermissionError, or other I/O exceptions. If the file is missing or unreadable, an unhandled exception will occur and could leak stack traces. Also, reading the entire file with readlines() may be memory-intensive if the changelog is huge (denial-of-service risk in extreme cases).\n\n5) Information exposures (lines 36-37 & exceptions): The script prints extracted content to stdout. Combined with unhandled exceptions, this can leak internal file contents or stack trace information to environments where this script is run (CI logs, consoles). Depending on context, CHANGELOG.md may contain sensitive details.\n\nThere are no uses of dangerous APIs like eval/exec/subprocess or cryptography, and no third-party libraries are used. The primary issues are correctness, input validation, and lack of error handling which translate to availability and information disclosure risks.",
+  "remediation": [
+    "Fix the generator function: remove the invalid 'return changes' (generators should not return an undefined name). Either remove the return entirely or return an explicit value (e.g. return) or implement fetch_changes as a normal function that returns a list.",
+    "Validate command-line arguments before use: check len(sys.argv) >= 2 and provide a helpful error message or usage text. Example: if len(sys.argv) < 2: print('Usage: ...'); exit(2).",
+    "Validate/sanitize the version input: restrict allowed version formats (e.g., use a regex that matches semantic versioning or expected header text) and strip unwanted control characters (e.g., newlines) to avoid surprising behavior.",
+    "To detect 'no changes' correctly, materialize the generator into a list (e.g., changes = list(fetch_changes(...))) and then check if the list is empty. Alternatively, use any() or next() with a default to detect emptiness safely.",
+    "Add robust error handling around file operations: open the changelog with explicit encoding (open(..., encoding='utf-8')) and catch FileNotFoundError/PermissionError to return a controlled exit code and message rather than an unhandled stack trace.",
+    "Avoid printing or logging potentially sensitive file contents in contexts where logs are public. If the script runs in CI or other shared environments, ensure outputs are appropriate and consider redaction or limiting output.",
+    "If large files are a concern, stream-process the file line-by-line instead of reading all lines into memory (iterate over the file object).",
+    "Add unit tests covering boundary cases: no argv, version not found, malformed changelog, empty changelog, etc., to catch regressions and runtime exceptions."
+  ],
+  "discovered_at": "2025-08-29T10:34:14.806232",
+  "github_url": "https://github.com/amoffat/sh/blob/develop/dev_scripts/changelog_extract.py",
+  "commit_sha": "06b06480c5d7576aab2cae9de9d751bedc03a440",
+  "is_externally_reachable": false,
+  "exploitability_score": 0.2,
+  "attack_vector": "local",
+  "entry_points": [
+    "Command-line invocation: python dev_scripts/changelog_extract.py <version> (sys.argv[1])",
+    "Importing the module from other Python code (module-level code executes sys.argv[1] on import)",
+    "The changelog file read from disk: path THIS_DIR.parent / 'CHANGELOG.md' (file contents influence generator iteration)"
+  ],
+  "exploitation_complexity": "low",
+  "cvss_score": 0.9601500000000001
+}

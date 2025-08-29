@@ -1,0 +1,47 @@
+{
+  "repo_name": "holzschu/python3_ios",
+  "file_path": "extraPackages/Pillow-6.0.0/src/PIL/BdfFontFile.py",
+  "vulnerability_type": "Improper Input Validation",
+  "severity": "medium",
+  "confidence": 0.75,
+  "code_snippet": "    40:     \"M\": \"Monospaced\",\n    41:     \"C\": \"Cell\"\n    42: }\n    43: \n    44: \n>>> 45: def bdf_char(f):\n>>> 46:     # skip to STARTCHAR\n>>> 47:     while True:\n>>> 48:         s = f.readline()\n>>> 49:         if not s:\n>>> 50:             return None\n>>> 51:         if s[:9] == b\"STARTCHAR\":\n>>> 52:             break\n>>> 53:     id = s[9:].strip().decode('ascii')\n>>> 54: \n>>> 55:     # load symbol properties\n>>> 56:     props = {}\n>>> 57:     while True:\n>>> 58:         s = f.readline()\n>>> 59:         if not s or s[:6] == b\"BITMAP\":\n>>> 60:             break\n>>> 61:         i = s.find(b\" \")\n>>> 62:         props[s[:i].decode('ascii')] = s[i+1:-1].decode('ascii')\n>>> 63: \n>>> 64:     # load bitmap\n>>> 65:     bitmap = []\n>>> 66:     while True:\n>>> 67:         s = f.readline()\n>>> 68:         if not s or s[:7] == b\"ENDCHAR\":\n>>> 69:             break\n>>> 70:         bitmap.append(s[:-1])\n>>> 71:     bitmap = b\"\".join(bitmap)\n>>> 72: \n>>> 73:     [x, y, l, d] = [int(p) for p in props[\"BBX\"].split()]\n>>> 74:     [dx, dy] = [int(p) for p in props[\"DWIDTH\"].split()]\n>>> 75: \n>>> 76:     bbox = (dx, dy), (l, -d-y, x+l, -d), (0, 0, x, y)\n>>> 77: \n>>> 78:     try:\n>>> 79:         im = Image.frombytes(\"1\", (x, y), bitmap, \"hex\", \"1\")\n>>> 80:     except ValueError:\n>>> 81:         # deal with zero-width characters\n>>> 82:         im = Image.new(\"1\", (x, y))\n>>> 83: \n>>> 84:     return id, int(props[\"ENCODING\"]), bbox, im\n    85: \n    86: \n    87: ##\n    88: # Font file plugin for the X11 BDF format.\n    89: \n    91: \n    92:     def __init__(self, fp):\n    93: \n    94:         FontFile.FontFile.__init__(self)\n    95: \n>>> 96:         s = fp.readline()\n>>> 97:         if s[:13] != b\"STARTFONT 2.1\":\n>>> 98:             raise SyntaxError(\"not a valid BDF file\")\n>>> 99: \n>>> 100:         props = {}\n>>> 101:         comments = []\n>>> 102: \n>>> 103:         while True:\n>>> 104:             s = fp.readline()\n>>> 105:             if not s or s[:13] == b\"ENDPROPERTIES\":\n>>> 106:                 break\n>>> 107:             i = s.find(b\" \")\n>>> 108:             props[s[:i].decode('ascii')] = s[i+1:-1].decode('ascii')\n>>> 109:             if s[:i] in [b\"COMMENT\", b\"COPYRIGHT\"]:\n>>> 110:                 if s.find(b\"LogicalFontDescription\") < 0:\n>>> 111:                     comments.append(s[i+1:-1].decode('ascii'))\n>>> 112: \n>>> 113:         while True:\n>>> 114:             c = bdf_char(fp)\n>>> 115:             if not c:\n>>> 116:                 break\n>>> 117:             id, ch, (xy, dst, src), im = c\n>>> 118:             if 0 <= ch < len(self.glyph):\n>>> 119:                 self.glyph[ch] = xy, dst, src, im\n    120: \n    95: \n    96:         s = fp.readline()\n    97:         if s[:13] != b\"STARTFONT 2.1\":\n    98:             raise SyntaxError(\"not a valid BDF file\")\n    99: \n>>> 100:         props = {}\n>>> 101:         comments = []\n>>> 102: \n>>> 103:         while True:\n>>> 104:             s = fp.readline()\n>>> 105:             if not s or s[:13] == b\"ENDPROPERTIES\":\n>>> 106:                 break\n>>> 107:             i = s.find(b\" \")\n>>> 108:             props[s[:i].decode('ascii')] = s[i+1:-1].decode('ascii')\n>>> 109:             if s[:i] in [b\"COMMENT\", b\"COPYRIGHT\"]:\n>>> 110:                 if s.find(b\"LogicalFontDescription\") < 0:\n>>> 111:                     comments.append(s[i+1:-1].decode('ascii'))\n>>> 112: \n    113:         while True:\n    114:             c = bdf_char(fp)\n    115:             if not c:\n    116:                 break\n    117:             id, ch, (xy, dst, src), im = c",
+  "line_numbers": [
+    [
+      45,
+      84
+    ],
+    [
+      96,
+      119
+    ],
+    [
+      100,
+      112
+    ]
+  ],
+  "explanation": "This BDF parser contains multiple issues that can be triggered by a malicious or malformed font file. The most important class of risk is denial-of-service via resource exhaustion: the code trusts BBX and DWIDTH values and uses them directly to allocate image buffers (Image.frombytes / Image.new) and to allocate a python bytes object by concatenating bitmap lines. There are no sanity checks on width/height (x,y) or overall bitmap size. An attacker can provide extremely large or negative numbers in the BBX/DWIDTH props or a very large number of bitmap lines to cause excessive memory allocation, CPU usage, and process crashes.\n\nOther problems: many parsing operations assume well-formed input (presence of a space in header lines, presence of properties like \"BBX\", \"DWIDTH\", \"ENCODING\") and will raise unhandled exceptions (KeyError, ValueError, UnicodeDecodeError, IndexError) when faced with malformed input. Those exceptions may crash the process (availability impact) and can leak internal information via stack traces. The code also decodes bytes to ascii without catching UnicodeDecodeError. The file does check that a parsed encoding (ch) is within range before writing into self.glyph which partially mitigates out-of-range writes, but many other values used to control resource allocation are unchecked.\n\nThere are no authentication/authorization aspects in this code (it is a parser). There is no cryptography. The code depends on Pillow (Image.frombytes / Image.new) which may itself have vulnerabilities in other versions; using an old Pillow (6.0.0 in this case) may expose known vulnerabilities fixed in later releases.",
+  "remediation": [
+    "Validate numeric properties before using them: enforce upper and lower bounds for BBX and DWIDTH values (e.g., max width/height, non-negative ranges). Reject or clamp values that exceed safe limits.",
+    "Validate the bitmap payload length against the expected size computed from BBX (width/height) and the declared format before allocating or decoding. Refuse files where the declared dimensions and actual data length don't match or where the data length is unreasonably large.",
+    "Add robust parsing checks: verify that the expected property keys (\"BBX\", \"DWIDTH\", \"ENCODING\") exist before use and handle missing/malformed properties gracefully rather than relying on exceptions.",
+    "Catch and handle UnicodeDecodeError and other decoding errors when decoding ASCII fields; sanitize or reject non-ASCII names if required.",
+    "Limit concatenation and memory allocation for bitmap accumulation: stream/validate chunks and avoid building unbounded lists of lines without accounting for total size.",
+    "Wrap calls to Image.frombytes / Image.new in try/except and convert internal exceptions to safe, high-level errors rather than letting tracebacks propagate to callers or users.",
+    "Add logging (at appropriate log level) for malformed or suspicious fonts and fail safely (reject the font) rather than attempting allocations that could fail.",
+    "Upgrade to a maintained Pillow release and review the project's security advisories. Apply any vendor patches for BDF/font parsing vulnerabilities."
+  ],
+  "discovered_at": "2025-08-29T10:41:01.585647",
+  "github_url": "https://github.com/holzschu/python3_ios/blob/master/extraPackages/Pillow-6.0.0/src/PIL/BdfFontFile.py",
+  "commit_sha": "eac19bde192889613654f4dc811918130e5bc2b6",
+  "is_externally_reachable": true,
+  "exploitability_score": 0.6,
+  "attack_vector": "network",
+  "entry_points": [
+    "Any use of the Pillow BDF font loader with attacker-controlled files (e.g. ImageFont loading a .bdf file or any code that instantiates BdfFontFile with a file-like object)",
+    "Image/Font APIs that accept file uploads or remote font data and pass the file pointer into the BDF parser (e.g. web app file upload endpoints that process fonts with Pillow)",
+    "Local file inputs (CLI/desktop apps) when an attacker can write or replace a .bdf file that the app will parse",
+    "Any library code that opens arbitrary files or URLs and hands the fp to the BdfFontFile parser (including server-side image generation pipelines that fetch remote fonts)"
+  ],
+  "exploitation_complexity": "low",
+  "cvss_score": 3.0397499999999997
+}

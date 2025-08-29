@@ -1,0 +1,43 @@
+{
+  "repo_name": "ika-rwth-aachen/docker-run",
+  "file_path": "docker-run-docker-ros/src/docker_run/plugins/docker_ros.py",
+  "vulnerability_type": "OS Command Injection / Shell Injection",
+  "severity": "high",
+  "confidence": 0.8,
+  "code_snippet": "    30:         if args[\"mws\"]:\n    31:             flags += cls.currentDirMountWorkspaceFlags()\n    32:         return flags\n    33: \n    34:     @classmethod\n>>> 35:     def getExecFlags(cls, args: Dict[str, Any], unknown_args: List[str]) -> List[str]:\n>>> 36:         flags = []\n>>> 37:         is_docker_user = False\n>>> 38:         docker_uid = runCommand(f\"docker exec {args['name']} printenv DOCKER_UID || true\")[0][:-1]\n>>> 39:         if len(docker_uid) > 0:\n>>> 40:             is_docker_user = (len(runCommand(f\"docker exec {args['name']} id -u {docker_uid} || true\")[0][:-1]) > 0)\n>>> 41:         if not args[\"no_user\"] and is_docker_user:\n>>> 42:             flags += cls.userExecFlags(docker_uid)\n>>> 43:         return flags\n    44: \n    45:     @classmethod\n    46:     def userFlags(cls) -> List[str]:\n    47:         return [f\"--env DOCKER_UID={os.getuid()}\", f\"--env DOCKER_GID={os.getgid()}\"]\n    48: \n    49:     @classmethod\n    50:     def userExecFlags(cls, user: str) -> List[str]:\n    51:         return [f\"--user {user}\"]\n    52: \n    53:     @classmethod\n>>> 54:     def currentDirMountWorkspaceFlags(cls) -> List[str]:\n>>> 55:         cwd = os.getcwd().replace(\" \", \"\\\\ \")\n>>> 56:         return [f\"--volume {cwd}:{cls.TARGET_MOUNT}\", f\"--workdir {cls.WORKSPACE}\"]\n    57: ",
+  "line_numbers": [
+    [
+      35,
+      43
+    ],
+    [
+      54,
+      56
+    ]
+  ],
+  "explanation": "This module constructs shell commands using Python f-strings and forwards them to runCommand (imported from docker_run.utils) without validation or proper escaping of untrusted inputs. The primary data flows of concern:\n\n- args['name'] -> f\"docker exec {args['name']} ...\" (getExecFlags): If args['name'] is attacker-controlled, it can inject arbitrary shell tokens into the executed command. runCommand's implementation is not shown; if it calls subprocess with shell=True or otherwise shells out, this becomes an OS command injection vulnerability allowing arbitrary command execution on the host.\n\n- docker_uid (value read from inside the container via printenv) -> embedded into f\"docker exec {args['name']} id -u {docker_uid} ...\": docker_uid is treated as untrusted data coming from inside the container and is interpolated directly into another shell command, leading to potential injection if an attacker controls DOCKER_UID inside the container.\n\n- cwd = os.getcwd().replace(\" \", \"\\\\ \") -> used in f\"--volume {cwd}:{cls.TARGET_MOUNT}\": using a naive space-only escape is insufficient. The working directory path may contain special shell characters (quotes, backticks, semicolons, newlines, dollar signs, glob characters, etc.) which can break the intended argument quoting and lead to injection or Docker CLI argument confusion. Using this directly in a shell-invoked docker command is unsafe.\n\nAdditional issues:\n- Reliance on runCommand return structure without checks ([0][:-1]) can raise IndexError if the output list is empty or unexpectedly formatted, leading to crashes and possible information disclosure in stack traces.\n- Passing host UID/GID into a container via environment variables and then applying them to --user (via docker_exec) can be misused depending on container behavior; if the container trusts DOCKER_UID/GID or if the plugin trusts container-provided DOCKER_UID, there is risk of privilege misassignment.\n- The code uses CLI string building instead of the Docker SDK or subprocess argument arrays which would avoid shell parsing issues.\n\nOverall, the lack of quoting/escaping and unsanitized interpolation of external data into shell commands constitutes a high-severity command injection risk.",
+  "remediation": [
+    "Avoid shell interpolation: change runCommand (or call site) to invoke the Docker CLI using subprocess.run([...], shell=False) with args passed as a list, or use the official Docker Python SDK (docker-py) to perform exec/run operations. This eliminates shell parsing and helps prevent injection.",
+    "Validate and sanitize inputs: ensure args['name'] conforms to a strict container-name regex (e.g., allow only alphanumeric, dash, underscore, dot) before using it in commands. Validate DOCKER_UID is numeric (regex ^\\d+$) before treating it as a UID or passing to --user.",
+    "Never trust environment values from inside containers: treat DOCKER_UID read from the container as untrusted; validate it strictly (numeric range and format) before reusing it in shell commands.",
+    "Use proper quoting when constructing file paths: instead of naive .replace(\" \", \"\\\\ \"), use shlex.quote() when a shell string is unavoidable, or better, pass path arguments as separate subprocess arguments so quoting is not needed.",
+    "Prefer Docker SDK: use docker-py (docker.from_env()) to inspect containers, get environment variables, and run exec commands. SDK functions accept parameters as structured data and avoid shell escaping pitfalls.",
+    "Harden runCommand implementation: if runCommand is a general utility, ensure it either (a) never uses shell=True with untrusted input, or (b) accepts argument lists and documents safe use. Add input validation and robust error handling there.",
+    "Add defensive error handling: check runCommand return values and lengths before indexing ([0]) and handle empty/invalid outputs gracefully to avoid uncaught exceptions and information leakage.",
+    "If you must use the CLI and formatted strings, explicitly escape/quote every interpolated value with shlex.quote() and validate them with strict allow-lists.",
+    "Log fewer internal details on error paths or sanitize logs to avoid sensitive information disclosure."
+  ],
+  "discovered_at": "2025-08-29T10:42:58.064418",
+  "github_url": "https://github.com/ika-rwth-aachen/docker-run/blob/main/docker-run-docker-ros/src/docker_run/plugins/docker_ros.py",
+  "commit_sha": "484d2bfd416412afe6c099d9a8243a8cba237888",
+  "is_externally_reachable": false,
+  "exploitability_score": 0.35,
+  "attack_vector": "local",
+  "entry_points": [
+    "CLI: args['name'] (container name passed to the tool)",
+    "Container environment: DOCKER_UID (value read via `docker exec <name> printenv DOCKER_UID`)",
+    "Filesystem/working directory: current working directory from os.getcwd() used in --volume (cwd affects later docker CLI invocation)"
+  ],
+  "exploitation_complexity": "medium",
+  "cvss_score": 0.9341499999999999
+}

@@ -1,0 +1,38 @@
+{
+  "repo_name": "ika-rwth-aachen/docker-run",
+  "file_path": "docker-run-cli/src/docker_run/utils.py",
+  "vulnerability_type": "OS Command Injection",
+  "severity": "high",
+  "confidence": 0.85,
+  "code_snippet": "    2: import subprocess\n    3: import sys\n    4: from typing import Tuple\n    5: \n    6: \n>>> 7: def log(msg: str, *args, **kwargs):\n>>> 8:     \"\"\"Log message to stderr.\n>>> 9:     Args:\n>>> 10:         msg (str): log message\n>>> 11:     \"\"\"\n>>> 12: \n>>> 13:     print(msg, file=sys.stderr, *args, **kwargs)\n    14: \n    15: \n    16: def runCommand(cmd: str, *args, **kwargs) -> Tuple[str, str]:\n    17:     \"\"\"Execute system command.\n    18: \n    11:     \"\"\"\n    12: \n    13:     print(msg, file=sys.stderr, *args, **kwargs)\n    14: \n    15: \n>>> 16: def runCommand(cmd: str, *args, **kwargs) -> Tuple[str, str]:\n>>> 17:     \"\"\"Execute system command.\n>>> 18: \n>>> 19:     Args:\n>>> 20:         cmd (str): system command\n>>> 21: \n>>> 22:     Returns:\n>>> 23:         Tuple[str, str]: stdout, stderr output\n>>> 24:     \"\"\"\n>>> 25: \n>>> 26:     try:\n>>> 27:         output = subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=True, *args, **kwargs)\n>>> 28:     except subprocess.CalledProcessError as exc:\n>>> 29:         raise RuntimeError(f\"System command '{cmd}' failed: {exc.stderr.decode()}\")\n>>> 30: \n>>> 31:     return output.stdout.decode(), output.stderr.decode()\n    32: \n    33: \n    34: def validDockerContainerName(name: str) -> str:\n    35:     \"\"\"Cleans a string such that it is a valid Docker container name.\n    36: \n    29:         raise RuntimeError(f\"System command '{cmd}' failed: {exc.stderr.decode()}\")\n    30: \n    31:     return output.stdout.decode(), output.stderr.decode()\n    32: \n    33: \n>>> 34: def validDockerContainerName(name: str) -> str:\n>>> 35:     \"\"\"Cleans a string such that it is a valid Docker container name.\n>>> 36: \n>>> 37:     [a-zA-Z0-9][a-zA-Z0-9_.-]\n>>> 38: \n>>> 39:     Args:\n>>> 40:         name (str): raw name\n>>> 41: \n>>> 42:     Returns:\n>>> 43:         str: valid container name\n>>> 44:     \"\"\"\n>>> 45:     \n>>> 46:     name = re.sub('[^a-zA-Z0-9_.-]', '-', name)\n>>> 47:     name = re.sub('^[^a-zA-Z0-9]+', '', name)\n>>> 48:     \n>>> 49:     return name\n    50: ",
+  "line_numbers": [
+    [
+      7,
+      13
+    ],
+    [
+      16,
+      31
+    ],
+    [
+      34,
+      49
+    ]
+  ],
+  "explanation": "The runCommand function executes externally provided command strings using subprocess.run(..., shell=True). shell=True plus a string command is a classic OS command injection sink: if any part of cmd is controllable by an attacker, the attacker can inject additional shell operators and execute arbitrary commands. The function also forwards arbitrary *args/**kwargs into subprocess.run which could be misused and hides whether the caller intended shell usage. The code raises a RuntimeError containing exc.stderr.decode(), which may leak internal details or secrets to logs or callers (information disclosure). The call to subprocess.run does not provide a timeout, so a crafted or stalled command can hang the process (DoS). \n\nThe validDockerContainerName function attempts to sanitize names but has shortcomings: it replaces disallowed chars with '-' then strips leading non-alphanumerics. This can result in an empty string (if all characters are replaced/stripped) or names that don't strictly conform to Docker naming rules (for example, case-sensitivity and length limits are not enforced). If the sanitized name is later used to build a shell command without proper quoting, injection risk may remain unless the sanitizer is guaranteed applied and correct. The log() function simply prints to stderr; this can leak sensitive information if secrets are logged.\n\nOther smaller issues: decoding stderr/stdout with default decode() may raise decoding errors in edge cases; re-raising a RuntimeError loses original exception context; no validation of cmd argument type beyond type hints; using shell=True means escaping/quoting user-controlled input is required but not performed here.",
+  "remediation": [
+    "Avoid shell=True. Call subprocess.run with a list of arguments and shell=False (the default). e.g. subprocess.run([program, arg1, arg2], check=True, stdout=..., stderr=...).",
+    "If you must use a shell, safely quote/escape all user-controlled components (shlex.quote) and consider the security implications very carefully.",
+    "Do not build command strings by simple concatenation with user input. Construct argument lists or use safe APIs.",
+    "Add a timeout parameter to subprocess.run to avoid indefinite hangs (e.g. timeout=some_seconds) and handle TimeoutExpired exceptions.",
+    "Do not include raw stderr/stdout content in exception messages or logs. Sanitize or truncate outputs and avoid exposing internal details to end users; consider logging at an appropriate level instead.",
+    "Decode bytes with a fallback to avoid exceptions: output.decode(errors='replace') or handle UnicodeDecodeError explicitly.",
+    "Tighten validDockerContainerName: enforce Docker's name rules exactly (including required first character, allowed characters, lowercase if desired, and maximum length). Return a clear error or fallback default when the input cannot be converted rather than returning an empty string.",
+    "Validate inputs at the API boundary: treat any values that flow into runCommand as untrusted and validate/escape/whitelist them.",
+    "When re-raising exceptions, preserve context (raise from) instead of losing the original traceback if useful for debugging, or wrap with sanitized message carefully.",
+    "Add unit/integration tests to verify sanitization and that commands cannot be injected by malicious inputs."
+  ],
+  "discovered_at": "2025-08-29T10:28:04.377726",
+  "github_url": "https://github.com/ika-rwth-aachen/docker-run/blob/main/docker-run-cli/src/docker_run/utils.py",
+  "commit_sha": "c75122d0b116df76bb633a6ee58f9211e76afe9e"
+}

@@ -1,0 +1,62 @@
+{
+  "repo_name": "huggingface/pytorch-image-models",
+  "file_path": "timm/data/readers/reader_hfds.py",
+  "vulnerability_type": "Improper error handling / information disclosure",
+  "severity": "high",
+  "confidence": 0.9,
+  "code_snippet": "    8: \n    9: import torch\n    10: import torch.distributed as dist\n    11: from PIL import Image\n    12: \n>>> 13: try:\n>>> 14:     import datasets\n>>> 15: except ImportError as e:\n>>> 16:     print(\"Please install Hugging Face datasets package `pip install datasets`.\")\n>>> 17:     raise e\n    18: from .class_map import load_class_map\n    19: from .reader import Reader\n    20: \n    21: \n    22: def get_class_labels(info, label_key='label'):\n    43:         \"\"\"\n    44:         \"\"\"\n    45:         super().__init__()\n    46:         self.root = root\n    47:         self.split = split\n>>> 48:         self.dataset = datasets.load_dataset(\n>>> 49:             name,  # 'name' maps to path arg in hf datasets\n>>> 50:             split=split,\n>>> 51:             cache_dir=self.root,  # timm doesn't expect hidden cache dir for datasets, specify a path if root set\n>>> 52:             trust_remote_code=trust_remote_code\n>>> 53:         )\n    54:         # leave decode for caller, plus we want easy access to original path names...\n    55:         self.dataset = self.dataset.cast_column(input_key, datasets.Image(decode=False))\n    56: \n    57:         self.image_key = input_key\n    58:         self.label_key = target_key\n    50:             split=split,\n    51:             cache_dir=self.root,  # timm doesn't expect hidden cache dir for datasets, specify a path if root set\n    52:             trust_remote_code=trust_remote_code\n    53:         )\n    54:         # leave decode for caller, plus we want easy access to original path names...\n>>> 55:         self.dataset = self.dataset.cast_column(input_key, datasets.Image(decode=False))\n    56: \n    57:         self.image_key = input_key\n    58:         self.label_key = target_key\n    59:         self.remap_class = False\n    60:         if class_map:\n    63:         else:\n    64:             self.class_to_idx = get_class_labels(self.dataset.info, self.label_key)\n    65:         self.split_info = self.dataset.info.splits[split]\n    66:         self.num_samples = self.split_info.num_examples\n    67: \n>>> 68:     def __getitem__(self, index):\n>>> 69:         item = self.dataset[index]\n>>> 70:         image = item[self.image_key]\n>>> 71:         if 'bytes' in image and image['bytes']:\n>>> 72:             image = io.BytesIO(image['bytes'])\n>>> 73:         else:\n>>> 74:             assert 'path' in image and image['path']\n>>> 75:             image = open(image['path'], 'rb')\n>>> 76:         label = item[self.label_key]\n    77:         if self.remap_class:\n    78:             label = self.class_to_idx[label]\n    79:         return image, label\n    80: \n    81:     def __len__(self):\n    69:         item = self.dataset[index]\n    70:         image = item[self.image_key]\n    71:         if 'bytes' in image and image['bytes']:\n    72:             image = io.BytesIO(image['bytes'])\n    73:         else:\n>>> 74:             assert 'path' in image and image['path']\n>>> 75:             image = open(image['path'], 'rb')\n    76:         label = item[self.label_key]\n    77:         if self.remap_class:\n    78:             label = self.class_to_idx[label]\n    79:         return image, label\n    80: \n    80: \n    81:     def __len__(self):\n    82:         return len(self.dataset)\n    83: \n    84:     def _filename(self, index, basename=False, absolute=False):\n>>> 85:         item = self.dataset[index]\n>>> 86:         return item[self.image_key]['path']\n    87: ",
+  "line_numbers": [
+    [
+      13,
+      17
+    ],
+    [
+      48,
+      53
+    ],
+    [
+      55,
+      55
+    ],
+    [
+      68,
+      76
+    ],
+    [
+      74,
+      75
+    ],
+    [
+      85,
+      86
+    ]
+  ],
+  "explanation": "This reader wraps Hugging Face datasets and exposes several security risks. The primary high-risk issue is the use of datasets.load_dataset with a trust_remote_code parameter (lines ~48-53). If trust_remote_code is set to True and an attacker controls or persuades the code to load an untrusted dataset, remote code in the dataset repository can be executed (RCE / arbitrary code execution). Even though the default is False, the API exposes the option to enable it, which is a dangerous capability.\n\nA second important risk is that the code directly uses file paths provided by the dataset metadata and opens them (lines ~71-76 and ~85-86). The dataset can contain a 'path' field pointing to arbitrary filesystem locations. The code asserts the presence of 'path' and then calls open(image['path'], 'rb') and later returns that path (or a file object). This allows local file reads (LFI) if the dataset metadata is malicious, and could be used to exfiltrate local files. There is no sanitization or confinement to an expected dataset directory, so path traversal or absolute paths can lead to reading sensitive files.\n\nOther issues: the code uses assert for runtime validation of the 'path' field (line ~74). Asserts may be disabled when Python runs with optimizations (python -O), so they are not reliable for security checks. The code returns open file objects without guaranteeing they will be closed; that can lead to resource exhaustion if many files are opened (file descriptor leak). The code also relies on the third-party 'datasets' package and the optional execution of remote code (supply-chain risk). The import try/except prints a message and re-raises; while not critical, it can reveal runtime behavior.\n\nOverall, combining optional remote code execution and direct use of untrusted paths makes this code dangerous in contexts where dataset sources are not fully trusted.",
+  "remediation": [
+    "Disallow or strongly discourage use of trust_remote_code=True. If remote code must be used, perform strict review or run in a sandboxed environment. Prefer to keep trust_remote_code=False and document the risk.",
+    "Treat dataset metadata as untrusted input. Do not open files directly from dataset-provided paths without validation.",
+    "If you must open files from metadata, resolve paths to absolute canonical form (os.path.realpath) and verify they are located inside an allowed dataset directory (e.g., a configured cache_dir or dataset root). Reject or sanitize absolute/parent-traversal paths.",
+    "Prefer returning image bytes (read() the file and close it) or a managed context rather than returning an open file descriptor. Ensure files are closed promptly to avoid descriptor exhaustion.",
+    "Replace assert-based checks with explicit runtime checks that raise appropriate exceptions (e.g., ValueError or custom exceptions).",
+    "Validate and sanitize class_map and other inputs. Add explicit checks for expected types/values.",
+    "Limit cache_dir (self.root) to safe, writable directories and validate it before passing to datasets.load_dataset.",
+    "Add explicit error handling around dataset loading and file operations. Avoid printing sensitive system information in error messages; log with appropriate levels.",
+    "Pin and audit the datasets dependency and any remote code. Use reproducible dependency versions and verify dataset checksums or signatures where possible.",
+    "Document the expected trust model for datasets, and ensure the code is only used with trusted datasets or within privilege-limited/sandboxed environments."
+  ],
+  "discovered_at": "2025-08-29T11:28:01.894057",
+  "github_url": "https://github.com/huggingface/pytorch-image-models/blob/main/timm/data/readers/reader_hfds.py",
+  "commit_sha": "13f8e24488d1ffc10a24d501cd1d686f8e4578a0",
+  "is_externally_reachable": true,
+  "exploitability_score": 0.6,
+  "attack_vector": "network",
+  "entry_points": [
+    "ReaderHfds.__init__(name, root, split, trust_remote_code, ...)",
+    "ReaderHfds.__getitem__(index)",
+    "ReaderHfds._filename(index)",
+    "datasets.load_dataset(...) (called from ReaderHfds.__init__)",
+    "the top-level import try/except that prints a message when `datasets` is missing"
+  ],
+  "exploitation_complexity": "medium",
+  "cvss_score": 2.69325
+}

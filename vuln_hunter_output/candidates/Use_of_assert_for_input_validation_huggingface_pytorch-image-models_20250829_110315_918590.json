@@ -1,0 +1,78 @@
+{
+  "repo_name": "huggingface/pytorch-image-models",
+  "file_path": "timm/data/config.py",
+  "vulnerability_type": "Use of assert for input validation",
+  "severity": "low",
+  "confidence": 0.9,
+  "code_snippet": "    1: import logging\n>>> 2: from .constants import *\n    3: \n    4: \n    5: _logger = logging.getLogger(__name__)\n    6: \n    7: \n    9:         args=None,\n    10:         pretrained_cfg=None,\n    11:         model=None,\n    12:         use_test_size=False,\n    13:         verbose=False\n>>> 14: ):\n    15:     assert model or args or pretrained_cfg, \"At least one of model, args, or pretrained_cfg required for data config.\"\n    16:     args = args or {}\n    17:     pretrained_cfg = pretrained_cfg or {}\n    18:     if not pretrained_cfg and model is not None and hasattr(model, 'pretrained_cfg'):\n    19:         pretrained_cfg = model.pretrained_cfg\n    12:         use_test_size=False,\n    13:         verbose=False\n    14: ):\n    15:     assert model or args or pretrained_cfg, \"At least one of model, args, or pretrained_cfg required for data config.\"\n    16:     args = args or {}\n>>> 17:     pretrained_cfg = pretrained_cfg or {}\n>>> 18:     if not pretrained_cfg and model is not None and hasattr(model, 'pretrained_cfg'):\n>>> 19:         pretrained_cfg = model.pretrained_cfg\n    20:     data_config = {}\n    21: \n    22:     # Resolve input/image size\n    23:     in_chans = 3\n    24:     if args.get('in_chans', None) is not None:\n    24:     if args.get('in_chans', None) is not None:\n    25:         in_chans = args['in_chans']\n    26:     elif args.get('chans', None) is not None:\n    27:         in_chans = args['chans']\n    28: \n>>> 29:     input_size = (in_chans, 224, 224)\n>>> 30:     if args.get('input_size', None) is not None:\n>>> 31:         assert isinstance(args['input_size'], (tuple, list))\n>>> 32:         assert len(args['input_size']) == 3\n>>> 33:         input_size = tuple(args['input_size'])\n>>> 34:         in_chans = input_size[0]  # input_size overrides in_chans\n>>> 35:     elif args.get('img_size', None) is not None:\n>>> 36:         assert isinstance(args['img_size'], int)\n    37:         input_size = (in_chans, args['img_size'], args['img_size'])\n    38:     else:\n    39:         if use_test_size and pretrained_cfg.get('test_input_size', None) is not None:\n    40:             input_size = pretrained_cfg['test_input_size']\n    41:         elif pretrained_cfg.get('input_size', None) is not None:\n    33:         input_size = tuple(args['input_size'])\n    34:         in_chans = input_size[0]  # input_size overrides in_chans\n    35:     elif args.get('img_size', None) is not None:\n    36:         assert isinstance(args['img_size'], int)\n    37:         input_size = (in_chans, args['img_size'], args['img_size'])\n>>> 38:     else:\n>>> 39:         if use_test_size and pretrained_cfg.get('test_input_size', None) is not None:\n>>> 40:             input_size = pretrained_cfg['test_input_size']\n>>> 41:         elif pretrained_cfg.get('input_size', None) is not None:\n    42:             input_size = pretrained_cfg['input_size']\n    43:     data_config['input_size'] = input_size\n    44: \n    45:     # resolve interpolation method\n    46:     data_config['interpolation'] = 'bicubic'\n    41:         elif pretrained_cfg.get('input_size', None) is not None:\n    42:             input_size = pretrained_cfg['input_size']\n    43:     data_config['input_size'] = input_size\n    44: \n    45:     # resolve interpolation method\n>>> 46:     data_config['interpolation'] = 'bicubic'\n>>> 47:     if args.get('interpolation', None):\n>>> 48:         data_config['interpolation'] = args['interpolation']\n>>> 49:     elif pretrained_cfg.get('interpolation', None):\n    50:         data_config['interpolation'] = pretrained_cfg['interpolation']\n    51: \n    52:     # resolve dataset + model mean for normalization\n    53:     data_config['mean'] = IMAGENET_DEFAULT_MEAN\n    54:     if args.get('mean', None) is not None:\n    47:     if args.get('interpolation', None):\n    48:         data_config['interpolation'] = args['interpolation']\n    49:     elif pretrained_cfg.get('interpolation', None):\n    50:         data_config['interpolation'] = pretrained_cfg['interpolation']\n    51: \n>>> 52:     # resolve dataset + model mean for normalization\n>>> 53:     data_config['mean'] = IMAGENET_DEFAULT_MEAN\n>>> 54:     if args.get('mean', None) is not None:\n>>> 55:         mean = tuple(args['mean'])\n>>> 56:         if len(mean) == 1:\n>>> 57:             mean = tuple(list(mean) * in_chans)\n>>> 58:         else:\n>>> 59:             assert len(mean) == in_chans\n>>> 60:         data_config['mean'] = mean\n>>> 61:     elif pretrained_cfg.get('mean', None):\n    62:         data_config['mean'] = pretrained_cfg['mean']\n    63: \n    64:     # resolve dataset + model std deviation for normalization\n    65:     data_config['std'] = IMAGENET_DEFAULT_STD\n    66:     if args.get('std', None) is not None:\n    59:             assert len(mean) == in_chans\n    60:         data_config['mean'] = mean\n    61:     elif pretrained_cfg.get('mean', None):\n    62:         data_config['mean'] = pretrained_cfg['mean']\n    63: \n>>> 64:     # resolve dataset + model std deviation for normalization\n>>> 65:     data_config['std'] = IMAGENET_DEFAULT_STD\n>>> 66:     if args.get('std', None) is not None:\n>>> 67:         std = tuple(args['std'])\n>>> 68:         if len(std) == 1:\n>>> 69:             std = tuple(list(std) * in_chans)\n>>> 70:         else:\n>>> 71:             assert len(std) == in_chans\n>>> 72:         data_config['std'] = std\n>>> 73:     elif pretrained_cfg.get('std', None):\n    74:         data_config['std'] = pretrained_cfg['std']\n    75: \n    76:     # resolve default inference crop\n    77:     crop_pct = DEFAULT_CROP_PCT\n    78:     if args.get('crop_pct', None):\n    71:             assert len(std) == in_chans\n    72:         data_config['std'] = std\n    73:     elif pretrained_cfg.get('std', None):\n    74:         data_config['std'] = pretrained_cfg['std']\n    75: \n>>> 76:     # resolve default inference crop\n>>> 77:     crop_pct = DEFAULT_CROP_PCT\n>>> 78:     if args.get('crop_pct', None):\n>>> 79:         crop_pct = args['crop_pct']\n>>> 80:     else:\n>>> 81:         if use_test_size and pretrained_cfg.get('test_crop_pct', None):\n>>> 82:             crop_pct = pretrained_cfg['test_crop_pct']\n>>> 83:         elif pretrained_cfg.get('crop_pct', None):\n>>> 84:             crop_pct = pretrained_cfg['crop_pct']\n    85:     data_config['crop_pct'] = crop_pct\n    86: \n    87:     # resolve default crop percentage\n    88:     crop_mode = DEFAULT_CROP_MODE\n    89:     if args.get('crop_mode', None):\n    81:         if use_test_size and pretrained_cfg.get('test_crop_pct', None):\n    82:             crop_pct = pretrained_cfg['test_crop_pct']\n    83:         elif pretrained_cfg.get('crop_pct', None):\n    84:             crop_pct = pretrained_cfg['crop_pct']\n    85:     data_config['crop_pct'] = crop_pct\n>>> 86: \n>>> 87:     # resolve default crop percentage\n>>> 88:     crop_mode = DEFAULT_CROP_MODE\n>>> 89:     if args.get('crop_mode', None):\n>>> 90:         crop_mode = args['crop_mode']\n>>> 91:     elif pretrained_cfg.get('crop_mode', None):\n>>> 92:         crop_mode = pretrained_cfg['crop_mode']\n    93:     data_config['crop_mode'] = crop_mode\n    94: \n    95:     if verbose:\n    96:         _logger.info('Data processing configuration for current model + dataset:')\n    97:         for n, v in data_config.items():\n    89:     if args.get('crop_mode', None):\n    90:         crop_mode = args['crop_mode']\n    91:     elif pretrained_cfg.get('crop_mode', None):\n    92:         crop_mode = pretrained_cfg['crop_mode']\n    93:     data_config['crop_mode'] = crop_mode\n>>> 94: \n>>> 95:     if verbose:\n>>> 96:         _logger.info('Data processing configuration for current model + dataset:')\n>>> 97:         for n, v in data_config.items():\n    98:             _logger.info('\\t%s: %s' % (n, str(v)))\n    99: \n    100:     return data_config\n    101: \n    102: ",
+  "line_numbers": [
+    [
+      2,
+      2
+    ],
+    [
+      14,
+      14
+    ],
+    [
+      17,
+      19
+    ],
+    [
+      29,
+      36
+    ],
+    [
+      38,
+      41
+    ],
+    [
+      46,
+      49
+    ],
+    [
+      52,
+      61
+    ],
+    [
+      64,
+      73
+    ],
+    [
+      76,
+      84
+    ],
+    [
+      86,
+      92
+    ],
+    [
+      94,
+      97
+    ]
+  ],
+  "explanation": "The module is primarily a configuration resolver for model/data preprocessing. It does not call any OS, network, filesystem, or code-evaluation APIs, so there is no direct RCE or command injection. However, there are a few security-relevant weaknesses: \n\n1) Assertions are used for input validation (lines 14, 30-31, 35, 58, 70). In Python assertions can be disabled with the -O optimization flag, so they are inappropriate for enforcing validation/security invariants. If assertions are disabled, invalid inputs may pass through, potentially causing downstream failures or undefined behaviour. Additionally, failed assertions raise AssertionError which is not handled in this module (see next point). \n\n2) Many input checks are minimal or absent. Several branches accept values from args and pretrained_cfg (which may come from untrusted sources) without type enforcement or sanitization (examples: interpolation at lines 46-49, crop_pct/crop_mode at lines 76-83 and 86-92). Passing unexpected types/structures can cause exceptions later in the pipeline or lead to misuse of configuration values. \n\n3) Unhandled exceptions from invalid inputs (AssertionError, TypeError, KeyError) can crash the program or be used by an attacker to cause Denial-of-Service if they can control args/pretrained_cfg. The module does not validate or sanitize pretrained_cfg obtained from model.pretrained_cfg (lines 17-19); if model comes from an untrusted source, arbitrary objects may be injected into the returned data_config. \n\n4) Verbose logging (lines 94-97) prints config values. While these values are not typically sensitive, logging untrusted input can disclose internal state and possibly sensitive metadata in some deployments. \n\n5) The wildcard import (line 2, from .constants import *) obscures what names are imported and may introduce supply-chain or maintenance risks. If constants carry unexpected values or are modified, behavior of this file may change in subtle ways. \n\nOverall, these issues mostly increase the risk of application instability, information leakage in logs, and trusting unvalidated inputs. They do not directly enable code execution or data exfiltration by themselves, so the overall severity is low but non-zero.",
+  "remediation": [
+    "Replace assert statements used for argument validation with explicit checks that raise appropriate exceptions (ValueError, TypeError) that are documented and handled by callers. Do not rely on assert for runtime validation. (e.g., lines 14, 30-31, 35, 58, 70).",
+    "Perform explicit and strict type/value validation on inputs from args and pretrained_cfg. For example: validate interpolation is in an allowed set of strings; validate crop_pct is numeric and in a sensible range; validate input_size is a 3-tuple of positive ints, in_chans is an int >0, etc.",
+    "Sanitize and/or deep-validate pretrained_cfg when it comes from model.pretrained_cfg. Treat model-attached configs as potentially untrusted and validate expected keys and types before using them.",
+    "Catch and handle errors at module boundaries where appropriate to avoid unhandled exceptions causing a crash. If invalid inputs should be fatal, raise well-defined exceptions with clear messages rather than letting AssertionError propagate.",
+    "Limit verbose logging in production and ensure logged values do not contain sensitive data. Consider using structured logging with redaction for untrusted values.",
+    "Avoid wildcard imports (from .constants import *). Import specific names to make dependencies explicit and reduce risk of unintended name collisions or surprising overrides.",
+    "Add unit tests for edge cases (malformed args and pretrained_cfg) to ensure the function fails in a controlled manner and to document expected behavior."
+  ],
+  "discovered_at": "2025-08-29T11:02:37.560539",
+  "github_url": "https://github.com/huggingface/pytorch-image-models/blob/main/timm/data/config.py",
+  "commit_sha": "da433baf653a4dff6c6cc89b04861c52104af64b",
+  "is_externally_reachable": true,
+  "exploitability_score": 0.2,
+  "attack_vector": "network",
+  "entry_points": [
+    "timm.data.config.resolve_data_config(args, pretrained_cfg, model, ...)",
+    "timm.data.config.resolve_model_data_config(model, args, pretrained_cfg, ...)",
+    "Any application code that constructs an args dict from user-controlled sources (HTTP requests, uploaded config files, CLI arguments) and passes it into resolve_data_config/resolve_model_data_config",
+    "model.pretrained_cfg loaded from files or network if that config is attacker-controllable and then passed via the model argument"
+  ],
+  "exploitation_complexity": "low",
+  "cvss_score": 1.0422000000000002
+}

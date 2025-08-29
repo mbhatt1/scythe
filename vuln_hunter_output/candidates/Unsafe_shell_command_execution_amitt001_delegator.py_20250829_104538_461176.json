@@ -1,0 +1,46 @@
+{
+  "repo_name": "amitt001/delegator.py",
+  "file_path": "setup.py",
+  "vulnerability_type": "Unsafe shell command execution",
+  "severity": "medium",
+  "confidence": 0.8,
+  "code_snippet": "    18: \n    19: with codecs.open(os.path.join(here, 'README.rst'), encoding='utf-8') as f:\n    20:     long_description = '\\n' + f.read()\n    21: \n    22: \n>>> 23: if sys.argv[-1] == \"publish\":\n>>> 24:     os.system(\"python setup.py sdist bdist_wheel upload\")\n>>> 25:     sys.exit()\n    26: \n    27: required = [\n    28:     'pexpect>=4.1.0'\n    29: ]\n    30: \n    14:     # Python 2\n    15:     from os.path import dirname\n    16: \n    17: here = os.path.abspath(dirname(__file__))\n    18: \n>>> 19: with codecs.open(os.path.join(here, 'README.rst'), encoding='utf-8') as f:\n>>> 20:     long_description = '\\n' + f.read()\n    21: \n    22: \n    23: if sys.argv[-1] == \"publish\":\n    24:     os.system(\"python setup.py sdist bdist_wheel upload\")\n    25:     sys.exit()\n    22: \n    23: if sys.argv[-1] == \"publish\":\n    24:     os.system(\"python setup.py sdist bdist_wheel upload\")\n    25:     sys.exit()\n    26: \n>>> 27: required = [\n>>> 28:     'pexpect>=4.1.0'\n>>> 29: ]\n    30: \n    31: setup(\n    32:     name='delegator.py',\n    33:     version='0.1.1',\n    34:     description='Subprocesses for Humans 2.0.',",
+  "line_numbers": [
+    [
+      23,
+      25
+    ],
+    [
+      19,
+      20
+    ],
+    [
+      27,
+      29
+    ]
+  ],
+  "explanation": "This setup.py contains a small but real set of security risks. The main issue is the use of os.system() to run a packaging/upload command when the script is invoked with the 'publish' argument (lines 23-25). Although the invoked string is static, invoking shell commands from setup scripts is brittle and can lead to command injection in other contexts, PATH hijacking, or accidental execution of privileged actions. More importantly, the script calls the legacy 'setup.py ... upload' flow which is deprecated and known to be insecure compared to tools like twine; it can mishandle credentials and may cause credential exposure or other insecure uploads.\n\nBeyond that, setup.py by nature executes arbitrary Python code when run; any code here (file reads, subprocesses) will run in the environment of whoever executes the script, which is a supply-chain risk if the package is used or modified by an attacker. The long_description is read directly from README.rst and propagated into package metadata (lines 19-20 and usage at line 35): if README.rst contains sensitive data (API keys, private URLs, etc.), those will be included in packaged artifacts and potentially uploaded to package indexes.\n\nThe dependency declaration (lines 27-29) names pexpect>=4.1.0. Third-party dependencies can contain vulnerabilities; using an unpinned range increases risk unless dependencies are audited and kept up to date.\n\nThere is minimal error handling around file I/O: attempting to open README.rst will raise if missing; this is not a severe security issue but affects robustness. There are no cryptographic operations, authentication or authorization checks in this script.\n\nDetailed data flow highlights:\n- Source: sys.argv (user-supplied process arguments) -> sink: os.system decision branch. sys.argv triggers execution of an OS-level command (publish flow).\n- Source: README.rst file contents -> sink: long_description metadata passed to setup(), which becomes part of the distributed package (information disclosure / leakage risk if README contains secrets).\n- Third-party dependency (pexpect) is declared and will be installed by packaging tools; any vulnerabilities in that dependency flow into runtime (supply-chain risk).",
+  "remediation": [
+    "Remove the ad-hoc 'publish' shortcut from setup.py. Do not run packaging/upload commands from setup scripts.",
+    "Use twine for uploading distributions instead of 'setup.py upload'. Example: build distributions, then run 'python -m twine upload dist/*'. Twine is actively maintained and handles credentials more securely.",
+    "Avoid invoking shell commands via os.system. If a programmatic action is required, use subprocess.run(...) with shell=False and explicit arguments to avoid shell interpretation.",
+    "Do not include sensitive data in README.rst or other files that will be bundled into package metadata. Audit README and other included files for secrets before packaging.",
+    "Pin and audit third-party dependencies. Use a requirements lock (e.g., pip-tools / poetry lock) and scan dependencies with SCA tools or vulnerability databases.",
+    "Consider moving packaging configuration to declarative files (pyproject.toml / setup.cfg) so arbitrary code execution at install/build time is minimized.",
+    "Add basic error handling around file reads (e.g., check for README existence and handle FileNotFoundError) to avoid accidental crashes and unintended behaviors.",
+    "If you need a publish helper, implement it as a separate tooling script that explicitly documents required behavior and does not run arbitrary code automatically; require explicit consent/flags before uploading."
+  ],
+  "discovered_at": "2025-08-29T10:45:03.332366",
+  "github_url": "https://github.com/amitt001/delegator.py/blob/master/setup.py",
+  "commit_sha": "108e6788db144c1afb2b4c4a33833c802676ed16",
+  "is_externally_reachable": false,
+  "exploitability_score": 0.15,
+  "attack_vector": "local",
+  "entry_points": [
+    "CLI: running `python setup.py publish` (sys.argv[-1] == 'publish')",
+    "CLI: running `python3 setup.py publish` or invoking setup.py with 'publish' as final argument in any Python interpreter",
+    "Automated CI/automation that executes `python setup.py publish` as part of build/release steps (if configured)"
+  ],
+  "exploitation_complexity": "medium",
+  "cvss_score": 0.44744999999999996
+}

@@ -1,0 +1,55 @@
+{
+  "repo_name": "openai/evals",
+  "file_path": "evals/elsuite/multistep_web_tasks/webarena/core/env.py",
+  "vulnerability_type": "Denial of Service (Resource Exhaustion)",
+  "severity": "low",
+  "confidence": 0.8,
+  "code_snippet": "    66: class TrajectoryStep(NamedTuple):\n    67:     action: Optional[Action]\n    68:     env_output: EnvOutput\n    69: \n    70: \n>>> 71: class Trajectory(list[TrajectoryStep]):\n>>> 72:     \"\"\"Not sure if subclassing list here is a wise choice\"\"\"\n>>> 73: \n>>> 74:     def __init__(self, iterable: list[TrajectoryStep]):\n>>> 75:         assert all(isinstance(x, TrajectoryStep) for x in iterable)\n>>> 76:         super().__init__(iterable)\n    77: \n    78:     def pretty_string(self) -> str:\n    79:         \"\"\"TODO: improve the way this string is built\"\"\"\n    80:         s = \"================================\\n\"\n    81:         s += \"========== Trajectory ==========\\n\"\n    73: \n    74:     def __init__(self, iterable: list[TrajectoryStep]):\n    75:         assert all(isinstance(x, TrajectoryStep) for x in iterable)\n    76:         super().__init__(iterable)\n    77: \n>>> 78:     def pretty_string(self) -> str:\n>>> 79:         \"\"\"TODO: improve the way this string is built\"\"\"\n>>> 80:         s = \"================================\\n\"\n>>> 81:         s += \"========== Trajectory ==========\\n\"\n>>> 82:         s += \"================================\\n\"\n>>> 83:         for i, item in enumerate(self):\n>>> 84:             s += f\"========== Step {i} ==========\\n\"\n>>> 85:             if item.action is None:\n>>> 86:                 s += \"Action: None\\n\"\n>>> 87:                 s += \"-----------\\n\\n\"\n>>> 88:             else:\n>>> 89:                 s += f\"Raw action:\\n{item.action.raw_prediction}\\n\"\n>>> 90:                 s += f\"Parsed action:\\n{item.action.parsed_prediction}\\n\"\n>>> 91:                 s += \"-----------\\n\\n\"\n>>> 92:             s += f\"Observation:\\n{item.env_output.observation.data}\\n\\n\"\n>>> 93:         return s\n    94: \n    95: \n    96: class LLMAgentEnv(ABC, Env[Observation, Action]):\n    97:     \"\"\"Abstract subclass of gym's Env class for LLM agents to interact with.\n    98:     Not sure if this intermediate is necessary or we could just go straight to\n    32:     properly\"\"\"\n    33: \n    34:     parsed_prediction: str = \"ERROR: Failed to parse action. Make sure to wrap the arguments inside [] and the whole action inside ```. Visit the homepage for available sites.\"\n    35: \n    36: \n>>> 37: class Observation(ABC):\n>>> 38:     @abstractproperty\n>>> 39:     def data(self) -> Any:\n>>> 40:         \"\"\"This property is the main way to get the actual contents of\n>>> 41:         an observation.\"\"\"\n>>> 42:         raise NotImplementedError\n    43: \n    44: \n    45: class DummyObservation(Observation):\n    46:     def data(self) -> Any:\n    47:         return \"<ERROR: DUMMY OBSERVATION>\"\n    25:     raw_prediction: str\n    26:     parsed_prediction: str\n    27:     is_stop: bool\n    28: \n    29: \n>>> 30: class ParsingErrorAction(Action):\n>>> 31:     \"\"\"This is a special action that is returned when the agent's prediction fails to be parsed\n>>> 32:     properly\"\"\"\n>>> 33: \n>>> 34:     parsed_prediction: str = \"ERROR: Failed to parse action. Make sure to wrap the arguments inside [] and the whole action inside ```. Visit the homepage for available sites.\"\n>>> 35: \n    36: \n    37: class Observation(ABC):\n    38:     @abstractproperty\n    39:     def data(self) -> Any:\n    40:         \"\"\"This property is the main way to get the actual contents of\n    119:     @abstractmethod\n    120:     def close(self) -> None:\n    121:         raise NotImplementedError\n    122: \n    123: \n>>> 124: @dataclass\n>>> 125: class ExperimentResult(ABC):\n>>> 126:     score: float\n>>> 127:     trajectory: Trajectory\n>>> 128:     env: LLMAgentEnv\n>>> 129:     experiment_config: ExperimentConfig\n    130: ",
+  "line_numbers": [
+    [
+      71,
+      76
+    ],
+    [
+      78,
+      93
+    ],
+    [
+      37,
+      42
+    ],
+    [
+      30,
+      35
+    ],
+    [
+      124,
+      129
+    ]
+  ],
+  "explanation": "This module is mostly abstract types and small helpers and does not contain direct I/O, system calls, cryptography, or authentication code. There are no high-impact vulnerabilities (e.g., command injection, remote code execution) present in this file alone. However, there are several low-severity issues and risky patterns that can lead to security problems when these classes are used in a larger system or if untrusted data flows through them:\n\n1) Information Disclosure / Log Injection (lines ~78-93): Trajectory.pretty_string directly interpolates untrusted strings (action.raw_prediction, action.parsed_prediction, observation.data) into a returned string. If that string is logged, displayed to users, or stored, attackers can inject log control characters, misleading content, or secret material contained in observations. This can lead to log forging/injection, confusing operators, or unintended disclosure.\n\n2) Denial of Service / Resource Exhaustion (lines ~71-93): Trajectory is an unbounded list that concatenates arbitrarily large strings when pretty_string is called. If an attacker can cause very large trajectories or extremely long observation/action text, this can exhaust memory or CPU while building the string.\n\n3) Runtime Validation Bypass (lines ~74-76): The __init__ uses assert to check that all items are TrajectoryStep instances. Asserts can be disabled with the -O (optimize) Python flag, which would bypass this validation and could allow invalid data into the Trajectory. This is a reliability/validation weakness that can become a security problem downstream.\n\n4) Deprecated API Usage (lines ~37-42): The code uses abc.abstractproperty, which is deprecated in favor of @property combined with @abstractmethod. While not a direct security issue, it can cause maintainability problems and subtle incompatibilities across Python versions.\n\n5) Mutable subclassing surprises (line ~71): Subclassing the built-in list type (list[TrajectoryStep]) is legal but can be surprising; subclasses may be treated as lists and modified externally, causing unexpected state changes. If the trajectory should be immutable or validated on mutation, the current approach gives external code many mutation entry points.\n\n6) Dataclass subclassing / behavior expectations (Action / ParsingErrorAction): ParsingErrorAction defines a default parsed_prediction but is not decorated with @dataclass; interactions between dataclass base and non-dataclass subclass can be surprising. This is not a direct vulnerability here, but may lead to incorrect behavior when code assumes dataclass semantics.\n\n7) Lack of security controls: This file is an abstraction layer and contains no authentication, authorization, input validation beyond the assert, or rate-limiting. Those controls are expected to be implemented in concrete environment/agent classes; mention is made of this absence because if implementers assume this layer enforces security they will be mistaken.\n\nOverall, the file contains low-severity issues that are best addressed proactively because they can become exploitable or cause sensitive data exposure in a larger system.",
+  "remediation": [
+    "Sanitize or escape values before embedding them in logs/strings. For pretty_string(), either escape control characters, truncate long values, or document that the output may contain untrusted content and should not be logged verbatim.",
+    "Limit trajectory size and element string length. Add a max_entries and/or max_total_chars and truncate or summarize older steps to avoid unbounded memory/CPU consumption.",
+    "Replace assert-based validation with explicit runtime checks and raise appropriate exceptions (TypeError / ValueError) so checks cannot be disabled (do not rely on assert for runtime validation).",
+    "Avoid subclassing built-in mutable types if you need controlled mutation; consider composition (wrap a list) or inherit from collections.abc.Sequence / MutableSequence and implement the needed methods to enforce invariants, or make Trajectory immutable (tuple-based) if mutation is undesired.",
+    "Replace abc.abstractproperty with the supported pattern: use @property combined with @abstractmethod to declare abstract properties (compatible across Python versions).",
+    "If ParsingErrorAction is intended to be a dataclass, explicitly decorate it with @dataclass or structure the class so dataclass semantics are clear and consistent. Add tests to validate behavior.",
+    "Document that this module is an abstraction and that concrete environments must implement input validation, authentication/authorization, output sanitization, rate-limiting, and other security controls.",
+    "Add unit tests that exercise extremely large inputs and invalid types to confirm behavior under edge cases and to assert that protections (length caps, exceptions) are enforced."
+  ],
+  "discovered_at": "2025-08-29T11:32:40.151714",
+  "github_url": "https://github.com/openai/evals/blob/main/evals/elsuite/multistep_web_tasks/webarena/core/env.py",
+  "commit_sha": "fd42cc2751c880e274a93d974dca8b569a2d26e4",
+  "is_externally_reachable": false,
+  "exploitability_score": 0.1,
+  "attack_vector": "local",
+  "entry_points": [
+    "Trajectory.__init__(iterable) - constructing a Trajectory from a list of TrajectoryStep (Action + EnvOutput)",
+    "Trajectory.pretty_string() - renders entire trajectory into a single string (concatenates action.raw_prediction, action.parsed_prediction, observation.data for every step)",
+    "LLMAgentEnv.reset/step/parse_action_string implementations - these concrete env implementations will produce Action and EnvOutput objects that flow into Trajectory",
+    "ExperimentResult.trajectory - experiments that serialize or print ExperimentResult may call pretty_string() or otherwise materialize the trajectory"
+  ],
+  "exploitation_complexity": "low",
+  "cvss_score": 0.39680000000000004
+}

@@ -1,0 +1,64 @@
+{
+  "repo_name": "huggingface/pytorch-image-models",
+  "file_path": "timm/layers/config.py",
+  "vulnerability_type": "Insecure Use of Environment Variables",
+  "severity": "medium",
+  "confidence": 0.85,
+  "code_snippet": "    26: # Set to True if wanting to use torch.jit.script on a model\n    27: _SCRIPTABLE = False\n    28: \n    29: \n    30: # use torch.scaled_dot_product_attention where possible\n>>> 31: _HAS_FUSED_ATTN = hasattr(torch.nn.functional, 'scaled_dot_product_attention')\n>>> 32: if 'TIMM_FUSED_ATTN' in os.environ:\n>>> 33:     _USE_FUSED_ATTN = int(os.environ['TIMM_FUSED_ATTN'])\n>>> 34: else:\n>>> 35:     _USE_FUSED_ATTN = 1  # 0 == off, 1 == on (for tested use), 2 == on (for experimental use)\n>>> 36: \n>>> 37: \n>>> 38: if 'TIMM_REENTRANT_CKPT' in os.environ:\n>>> 39:     _USE_REENTRANT_CKPT = bool(os.environ['TIMM_REENTRANT_CKPT'])\n>>> 40: else:\n>>> 41:     _USE_REENTRANT_CKPT = False  # defaults to disabled (off)\n    42: \n    43: \n    44: def is_no_jit():\n    45:     return _NO_JIT\n    46: \n    43: \n    44: def is_no_jit():\n    45:     return _NO_JIT\n    46: \n    47: \n>>> 48: class set_no_jit:\n>>> 49:     def __init__(self, mode: bool) -> None:\n>>> 50:         global _NO_JIT\n>>> 51:         self.prev = _NO_JIT\n>>> 52:         _NO_JIT = mode\n>>> 53: \n>>> 54:     def __enter__(self) -> None:\n>>> 55:         pass\n>>> 56: \n>>> 57:     def __exit__(self, *args: Any) -> bool:\n>>> 58:         global _NO_JIT\n>>> 59:         _NO_JIT = self.prev\n>>> 60:         return False\n    61: \n    62: \n    63: def is_exportable():\n    64:     return _EXPORTABLE\n    65: \n    62: \n    63: def is_exportable():\n    64:     return _EXPORTABLE\n    65: \n    66: \n>>> 67: class set_exportable:\n>>> 68:     def __init__(self, mode: bool) -> None:\n>>> 69:         global _EXPORTABLE\n>>> 70:         self.prev = _EXPORTABLE\n>>> 71:         _EXPORTABLE = mode\n>>> 72: \n>>> 73:     def __enter__(self) -> None:\n>>> 74:         pass\n>>> 75: \n>>> 76:     def __exit__(self, *args: Any) -> bool:\n>>> 77:         global _EXPORTABLE\n>>> 78:         _EXPORTABLE = self.prev\n>>> 79:         return False\n    80: \n    81: \n    82: def is_scriptable():\n    83:     return _SCRIPTABLE\n    84: \n    81: \n    82: def is_scriptable():\n    83:     return _SCRIPTABLE\n    84: \n    85: \n>>> 86: class set_scriptable:\n>>> 87:     def __init__(self, mode: bool) -> None:\n>>> 88:         global _SCRIPTABLE\n>>> 89:         self.prev = _SCRIPTABLE\n>>> 90:         _SCRIPTABLE = mode\n>>> 91: \n>>> 92:     def __enter__(self) -> None:\n>>> 93:         pass\n>>> 94: \n>>> 95:     def __exit__(self, *args: Any) -> bool:\n>>> 96:         global _SCRIPTABLE\n>>> 97:         _SCRIPTABLE = self.prev\n>>> 98:         return False\n    99: \n    100: \n    101: class set_layer_config:\n    102:     \"\"\" Layer config context manager that allows setting all layer config flags at once.\n    103:     If a flag arg is None, it will not change the current value.\n    96:         global _SCRIPTABLE\n    97:         _SCRIPTABLE = self.prev\n    98:         return False\n    99: \n    100: \n>>> 101: class set_layer_config:\n>>> 102:     \"\"\" Layer config context manager that allows setting all layer config flags at once.\n>>> 103:     If a flag arg is None, it will not change the current value.\n>>> 104:     \"\"\"\n>>> 105:     def __init__(\n>>> 106:             self,\n>>> 107:             scriptable: Optional[bool] = None,\n>>> 108:             exportable: Optional[bool] = None,\n>>> 109:             no_jit: Optional[bool] = None,\n>>> 110:             no_activation_jit: Optional[bool] = None):\n>>> 111:         global _SCRIPTABLE\n>>> 112:         global _EXPORTABLE\n>>> 113:         global _NO_JIT\n>>> 114:         global _NO_ACTIVATION_JIT\n>>> 115:         self.prev = _SCRIPTABLE, _EXPORTABLE, _NO_JIT, _NO_ACTIVATION_JIT\n>>> 116:         if scriptable is not None:\n>>> 117:             _SCRIPTABLE = scriptable\n>>> 118:         if exportable is not None:\n>>> 119:             _EXPORTABLE = exportable\n>>> 120:         if no_jit is not None:\n>>> 121:             _NO_JIT = no_jit\n>>> 122:         if no_activation_jit is not None:\n>>> 123:             _NO_ACTIVATION_JIT = no_activation_jit\n>>> 124: \n>>> 125:     def __enter__(self) -> None:\n>>> 126:         pass\n>>> 127: \n>>> 128:     def __exit__(self, *args: Any) -> bool:\n>>> 129:         global _SCRIPTABLE\n>>> 130:         global _EXPORTABLE\n>>> 131:         global _NO_JIT\n>>> 132:         global _NO_ACTIVATION_JIT\n>>> 133:         _SCRIPTABLE, _EXPORTABLE, _NO_JIT, _NO_ACTIVATION_JIT = self.prev\n>>> 134:         return False\n    135: \n    136: \n    137: def use_fused_attn(experimental: bool = False) -> bool:\n    138:     # NOTE: ONNX export cannot handle F.scaled_dot_product_attention as of pytorch 2.0\n    139:     if not _HAS_FUSED_ATTN or _EXPORTABLE:\n    132:         global _NO_ACTIVATION_JIT\n    133:         _SCRIPTABLE, _EXPORTABLE, _NO_JIT, _NO_ACTIVATION_JIT = self.prev\n    134:         return False\n    135: \n    136: \n>>> 137: def use_fused_attn(experimental: bool = False) -> bool:\n>>> 138:     # NOTE: ONNX export cannot handle F.scaled_dot_product_attention as of pytorch 2.0\n>>> 139:     if not _HAS_FUSED_ATTN or _EXPORTABLE:\n>>> 140:         return False\n>>> 141:     if experimental:\n>>> 142:         return _USE_FUSED_ATTN > 1\n>>> 143:     return _USE_FUSED_ATTN > 0\n>>> 144: \n>>> 145: \n>>> 146: def set_fused_attn(enable: bool = True, experimental: bool = False):\n>>> 147:     global _USE_FUSED_ATTN\n>>> 148:     if not _HAS_FUSED_ATTN:\n>>> 149:         warnings.warn('This version of pytorch does not have F.scaled_dot_product_attention, fused_attn flag ignored.')\n>>> 150:         return\n>>> 151:     if experimental and enable:\n>>> 152:         _USE_FUSED_ATTN = 2\n>>> 153:     elif enable:\n>>> 154:         _USE_FUSED_ATTN = 1\n>>> 155:     else:\n>>> 156:         _USE_FUSED_ATTN = 0\n    157: \n    158: \n    159: def use_reentrant_ckpt() -> bool:\n    160:     return _USE_REENTRANT_CKPT\n    161: \n    154:         _USE_FUSED_ATTN = 1\n    155:     else:\n    156:         _USE_FUSED_ATTN = 0\n    157: \n    158: \n>>> 159: def use_reentrant_ckpt() -> bool:\n>>> 160:     return _USE_REENTRANT_CKPT\n>>> 161: \n>>> 162: \n>>> 163: def set_reentrant_ckpt(enable: bool = True):\n>>> 164:     global _USE_REENTRANT_CKPT\n>>> 165:     _USE_REENTRANT_CKPT = enable\n    166: ",
+  "line_numbers": [
+    [
+      31,
+      41
+    ],
+    [
+      48,
+      60
+    ],
+    [
+      67,
+      79
+    ],
+    [
+      86,
+      98
+    ],
+    [
+      101,
+      134
+    ],
+    [
+      137,
+      156
+    ],
+    [
+      159,
+      165
+    ]
+  ],
+  "explanation": "This module exposes several security and robustness issues even though it does not perform I/O, execute code, or handle sensitive data directly. Key issues found:\n\n1) Environment variable parsing issues (lines ~31-41):\n   - TIMM_FUSED_ATTN is parsed with int(os.environ['TIMM_FUSED_ATTN']). If an attacker or misconfiguration sets TIMM_FUSED_ATTN to a non-integer string, importing this module will raise a ValueError and crash the process (Denial of Service at import time). This is an availability risk.\n   - TIMM_REENTRANT_CKPT is parsed with bool(os.environ['TIMM_REENTRANT_CKPT']). In Python, bool('0') and any non-empty string evaluate to True. Thus setting the env var to '0' will not disable the feature as intended; the logic is incorrect. This is both a logic bug and an insecure use of environment variables because the semantics differ from expectation.\n   - The module reads env vars at import time instead of lazily or with validation, meaning untrusted environment influence can modify runtime behavior unexpectedly.\n\n2) Global mutable state & thread-safety (multiple places, including context manager classes):\n   - Several module-level globals (_USE_FUSED_ATTN, _USE_REENTRANT_CKPT, _NO_JIT, etc.) are modified by functions and context managers without any synchronization. Concurrent threads changing or reading these flags may observe inconsistent states (race conditions) leading to incorrect runtime behavior.\n\n3) Context manager semantics / surprising side effects (classes like set_no_jit, set_exportable, set_scriptable, set_layer_config):\n   - These classes change global flags in __init__ rather than in __enter__. Instantiating the context manager object (before the with statement enters) already mutates global state. If an exception occurs between construction and entering the context, or if the object is used incorrectly, the state can remain altered. This is a correctness bug that can cause state to leak unexpectedly and become a stability/availability issue.\n\n4) Insufficient error handling / warnings: \n   - There is a warnings.warn for missing fused attention support, but other parsing operations are not protected by try/except. Unhandled exceptions at import time can crash the application.\n\n5) Attack surface via environment variables: \n   - If an attacker (or an untrusted process) can set environment variables in the runtime environment, they can influence the library behavior (enable/disable optimizations, experimental modes). This may be undesired and should be explicitly documented and validated.\n\nOther notes: There are no uses of dangerous functions like eval/exec or direct system calls. No cryptography code present. The third-party dependency (torch) is used; any issues in torch are out of scope for this module, but dependency trust is required.",
+  "remediation": [
+    "Validate and sanitize environment variables at import time with robust parsing and fallbacks. For example, use a helper that accepts '0/1', 'true/false' (case-insensitive) and integer ranges and wraps parsing in try/except to avoid import-time exceptions.",
+    "Do not call int(os.environ['...']) directly. Use os.getenv('TIMM_FUSED_ATTN') with a default and parse with error handling. Eg: v = os.getenv('TIMM_FUSED_ATTN'); try: _USE_FUSED_ATTN = int(v) except (TypeError, ValueError): _USE_FUSED_ATTN = DEFAULT or issue a controlled warning.",
+    "Fix boolean parsing: interpret common boolean string values (e.g., '0','1','true','false','yes','no') rather than using bool(str). Convert using a canonicalizer function (e.g., str(v).lower() in ('1','true','yes')).",
+    "Delay applying environment-driven configuration until a controlled initialization function or on first use rather than at import time, or ensure parsing never raises and uses safe defaults. This avoids import-time DoS.",
+    "Move context manager state changes from __init__ into __enter__ and only mutate global state when entering the context. Ensure __exit__ always restores previous values even if exceptions occur. Example: in __init__ only store desired values and previous values; set globals in __enter__.",
+    "Add synchronization (threading.Lock) around reads and writes to module-level globals if the library is used concurrently in multi-threaded contexts. Or document that these flags are not thread-safe and must be set at process startup or from a single thread.",
+    "Document clearly that environment variables control runtime behavior and that only trusted administrators should set them.",
+    "Add unit tests covering environment parsing edge cases and context manager usage patterns (construction-only, exceptions during enter, nested contexts).",
+    "Consider exposing a safe public API to configure these flags rather than relying on environment variables so callers can control behavior programmatically in a validated way."
+  ],
+  "discovered_at": "2025-08-29T10:42:48.985584",
+  "github_url": "https://github.com/huggingface/pytorch-image-models/blob/main/timm/layers/config.py",
+  "commit_sha": "e2a23b5ad7e0f923c00733d6a1ad6edcffbe695d",
+  "is_externally_reachable": false,
+  "exploitability_score": 0.25,
+  "attack_vector": "local",
+  "entry_points": [
+    "Process environment variables read at module import: TIMM_FUSED_ATTN (os.environ['TIMM_FUSED_ATTN'])",
+    "Process environment variables read at module import: TIMM_REENTRANT_CKPT (os.environ['TIMM_REENTRANT_CKPT'])",
+    "os.environ modification within the running process (if an attacker can execute code in the same process) followed by using exposed setters (set_fused_attn, set_reentrant_ckpt) or re-import/reload of module",
+    "Container / service startup configuration (Dockerfile, systemd unit, Kubernetes pod spec, cloud start-up env settings) that control environment variables before the Python process starts"
+  ],
+  "exploitation_complexity": "medium",
+  "cvss_score": 1.02125
+}

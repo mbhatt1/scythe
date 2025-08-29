@@ -1,0 +1,66 @@
+{
+  "repo_name": "projectcalico/k8s-exec-plugin",
+  "file_path": "calico_kubernetes/logutils.py",
+  "vulnerability_type": "Insecure file/directory handling (race condition / symlink attack / arbitrary file write)",
+  "severity": "medium",
+  "confidence": 0.9,
+  "code_snippet": "    2: import logging\n    3: from cloghandler import ConcurrentRotatingFileHandler\n    4: import os\n    5: import sys\n    6: \n>>> 7: LOG_DIR = '/var/log/calico/kubernetes/'\n    8: ROOT_LOG_FORMAT = '%(asctime)s %(process)d %(levelname)s %(message)s'\n    9: DOCKER_ID_ROOT_LOG_FORMAT = '%(asctime)s %(process)d [%(identity)s] %(levelname)s %(message)s'\n    10: LOG_FORMAT = '%(asctime)s %(process)d %(levelname)s %(filename)s: %(message)s'\n    11: DOCKER_ID_LOG_FORMAT = '%(asctime)s %(process)d [%(identity)s] %(levelname)s %(filename)s: %(message)s'\n    12: \n    26:     :param log_level: level at which logger starts logging.\n    27:     :param log_format: Indicates which logging scheme to use.\n    28:     :param log_dir: Directory where calico.log lives. If None set to default\n    29:     :return:\n    30:     \"\"\"\n>>> 31:     if not os.path.exists(log_dir):\n>>> 32:         os.makedirs(log_dir)\n    33: \n    34:     formatter = logging.Formatter(log_format)\n    35:     docker_filter = IdentityFilter(identity=docker_id)\n    36: \n    37:     file_hdlr = ConcurrentRotatingFileHandler(filename=log_dir+'calico.log',\n    29:     :return:\n    30:     \"\"\"\n    31:     if not os.path.exists(log_dir):\n    32:         os.makedirs(log_dir)\n    33: \n>>> 34:     formatter = logging.Formatter(log_format)\n>>> 35:     docker_filter = IdentityFilter(identity=docker_id)\n    36: \n    37:     file_hdlr = ConcurrentRotatingFileHandler(filename=log_dir+'calico.log',\n    38:                                               maxBytes=1000000,\n    39:                                               backupCount=5)\n    40:     file_hdlr.setFormatter(formatter)\n    32:         os.makedirs(log_dir)\n    33: \n    34:     formatter = logging.Formatter(log_format)\n    35:     docker_filter = IdentityFilter(identity=docker_id)\n    36: \n>>> 37:     file_hdlr = ConcurrentRotatingFileHandler(filename=log_dir+'calico.log',\n>>> 38:                                               maxBytes=1000000,\n>>> 39:                                               backupCount=5)\n>>> 40:     file_hdlr.setFormatter(formatter)\n>>> 41:     if docker_id:\n>>> 42:         file_hdlr.addFilter(docker_filter)\n    43: \n    44:     # Add file handler and set log level.\n    45:     logger.addHandler(file_hdlr)\n    46:     logger.setLevel(log_level)\n    47: \n    45:     logger.addHandler(file_hdlr)\n    46:     logger.setLevel(log_level)\n    47: \n    48:     # Create a stderr handler and apply it to the logger.\n    49:     # This only logs INFO and above to stderr.\n>>> 50:     stderr_hdlr = logging.StreamHandler(sys.stderr)\n>>> 51:     stderr_hdlr.setLevel(logging.INFO)\n>>> 52:     stderr_hdlr.setFormatter(formatter)\n>>> 53:     logger.addHandler(stderr_hdlr)\n    54: \n    55: \n    56: class IdentityFilter(logging.Filter):\n    57:     \"\"\"\n    58:     Filter class to impart contextual identity information onto loggers.\n    51:     stderr_hdlr.setLevel(logging.INFO)\n    52:     stderr_hdlr.setFormatter(formatter)\n    53:     logger.addHandler(stderr_hdlr)\n    54: \n    55: \n>>> 56: class IdentityFilter(logging.Filter):\n>>> 57:     \"\"\"\n>>> 58:     Filter class to impart contextual identity information onto loggers.\n>>> 59:     \"\"\"\n>>> 60:     def __init__(self, identity):\n>>> 61:         self.identity = identity\n>>> 62: \n>>> 63:     def filter(self, record):\n>>> 64:         record.identity = self.identity\n>>> 65:         return True\n    66: \n    1: #!/bin/python\n    2: import logging\n>>> 3: from cloghandler import ConcurrentRotatingFileHandler\n    4: import os\n    5: import sys\n    6: \n    7: LOG_DIR = '/var/log/calico/kubernetes/'\n    8: ROOT_LOG_FORMAT = '%(asctime)s %(process)d %(levelname)s %(message)s'",
+  "line_numbers": [
+    [
+      7,
+      7
+    ],
+    [
+      31,
+      32
+    ],
+    [
+      34,
+      35
+    ],
+    [
+      37,
+      42
+    ],
+    [
+      50,
+      53
+    ],
+    [
+      56,
+      65
+    ],
+    [
+      3,
+      3
+    ]
+  ],
+  "explanation": "Overview:\nThe module configures file and stderr logging and exposes two external inputs: `log_dir` and `docker_id`. Those inputs flow directly into sinks that write to the filesystem (ConcurrentRotatingFileHandler -> file) and to logs that may be consumed by operators. There is no input validation, sanitization, or robust error handling. Combined with filesystem operations performed based on caller-supplied values and the use of an external ConcurrentRotatingFileHandler implementation, this creates several real-world risks.\n\nDetailed dataflow and issues:\n- Source: `log_dir` (function parameter). Sink: creation of directories (os.makedirs) and opening/ writing the log file `log_dir + 'calico.log'` via ConcurrentRotatingFileHandler. If `log_dir` is influenced by an attacker (configuration, environment, or API), an attacker could cause logs to be written to unexpected paths, perform path traversal (../), or exploit race/symlink attacks in a writable parent directory to cause the process to overwrite or follow symlinks to sensitive files. The code concatenates paths with `+` instead of safe join and does not canonicalize/validate the resulting path.\n- Source: `docker_id` (function parameter). Sink: used directly as `record.identity` via IdentityFilter and thus written into log output if the format includes %(identity)s. There is no sanitization of `docker_id`. If an attacker can control this value, they can inject control characters (CRLF) or forge log lines (log injection), potentially hiding malicious activity or confusing log parsers. They can also inject very long values to impact log storage or cause log parsing DoS.\n- Race condition / TOCTOU: the code checks `os.path.exists(log_dir)` and then calls `os.makedirs(log_dir)`, which is a classic time-of-check/time-of-use pattern that can be exploited if an attacker can create symlinks / replace the path between the check and creation.\n- File creation safety: the module relies on ConcurrentRotatingFileHandler from a third-party package ('cloghandler'), which may have its own vulnerabilities. The code does not explicitly create files with safe flags (e.g., O_NOFOLLOW, O_EXCL) or set secure file permissions (mode), nor does it set a restrictive umask. If the process runs with elevated privileges, writing to attacker-controlled paths could lead to privilege escalation or corruption of system files.\n- Error handling: There is no try/except around os.makedirs or handler creation. If directory creation or file opening fails (permissions, invalid path), exceptions will propagate and could crash the process or reveal stack traces containing potentially sensitive info.\n- Use of logging format strings: the logging.Formatter is constructed from `log_format` (caller-supplied optionally). If callers supply format strings that expect certain fields, this can cause KeyError exceptions or unexpected behavior. While the builtin logging library uses mapping of record fields (not raw format string evaluation), allowing external format strings increases risk of misconfiguration and information leakage.\n\nWhat is not present or lower risk here:\n- This file does not perform authentication/authorization nor cryptography; therefore no crypto misuse or auth bypass in this file specifically.\n- Many of the more severe attacks (e.g., overwriting /etc/passwd) require the running process to have filesystem permissions on targeted directories or for the attacker to control `log_dir` and to be able to create symlinks in parent directories. The exploitability depends on deployment context and privileges.\n\nSummary severity rationale:\nThe most realistic issues are log injection and insecure file handling that may lead to log forging or arbitrary file writes if the `log_dir` parameter can be influenced by an attacker or if logs are written in world-writable locations. These are medium severity because exploitation often requires additional conditions (ability to influence parameters or writable filesystem locations), but they can lead to significant operational/security impact (forged logs, information disclosure, file corruption) in those contexts.",
+  "remediation": [
+    "Validate and canonicalize `log_dir` before use. Use os.path.realpath() and verify the resulting path is inside an allowed base directory.",
+    "Use os.path.join(log_dir, 'calico.log') (or pathlib.Path) instead of naive string concatenation to build file paths.",
+    "Avoid the os.path.exists() then os.makedirs() TOCTOU pattern. Use os.makedirs(log_dir, exist_ok=True) (Python 3) and create directories with explicit restrictive permissions (e.g., mode=0o750) or adjust umask appropriately. Prefer pathlib.Path.mkdir(parents=True, exist_ok=True).",
+    "If possible, restrict or whitelist values for `log_dir` and `docker_id`. If external inputs must be logged, sanitize `docker_id` by stripping control characters (CR, LF), limiting length, and allowing only a safe character set (alphanumerics, dash, underscore).",
+    "Escape or encode user-supplied fields before logging (e.g., replace newline characters with visible sequences) to prevent log injection and forging.",
+    "Create log files using secure flags (if available) to avoid following symlinks (e.g., open with O_NOFOLLOW) or ensure the directory ownership/permissions prevent untrusted users from creating symlinks inside the log directory. If you need to use a rotating handler, prefer a well-maintained implementation and review its behavior w.r.t. symlinks and safe file creation.",
+    "Add try/except around directory creation and handler construction to handle failures gracefully and avoid leaking stack traces or crashing the application. Log (safely) or raise controlled errors.",
+    "Restrict the set of allowed logging format strings (do not accept arbitrary format strings from untrusted sources).",
+    "Audit or replace the third-party 'cloghandler' dependency. Consider using Python's standard logging.handlers.RotatingFileHandler or a maintained concurrent handler (e.g., concurrent-log-handler) and keep dependencies up to date.",
+    "Set explicit file/directory permissions after creation (os.chmod) to enforce least privilege for log files and directories.",
+    "If the service runs with elevated privileges, consider dropping privileges before creating or writing logs, or ensure directories are owned and writable only by the service account."
+  ],
+  "discovered_at": "2025-08-29T11:14:42.482166",
+  "github_url": "https://github.com/projectcalico/k8s-exec-plugin/blob/master/calico_kubernetes/logutils.py",
+  "commit_sha": "ea56288f4b648c24b6c7f43553a40a088d4de888",
+  "is_externally_reachable": false,
+  "exploitability_score": 0.15,
+  "attack_vector": "local",
+  "entry_points": [
+    "configure_logger(logger, log_level, docker_id=None, log_format=..., log_dir=LOG_DIR) -- log_dir parameter",
+    "Implicit startup/config code that calls configure_logger (application initialization / main)",
+    "ConcurrentRotatingFileHandler(filename=log_dir + 'calico.log', ...) -- file open/write path",
+    "os.makedirs(log_dir) -- directory creation (TOCTOU / race window between exists() and makedirs())"
+  ],
+  "exploitation_complexity": "high",
+  "cvss_score": 0.39555
+}

@@ -1,0 +1,41 @@
+{
+  "repo_name": "amitt001/delegator.py",
+  "file_path": "tests/test_chain.py",
+  "vulnerability_type": "Dependency on external system binaries (PATH/TOCTOU/Hijacking)",
+  "severity": "medium",
+  "confidence": 0.7,
+  "code_snippet": "    1: import pytest\n>>> 2: import delegator\n    3: \n    4: def test_chain():\n    5:     c = delegator.chain(\"seq 4 | awk '{ print $0 \\\" test\\\"; }'\")\n    6:     assert c.out == '1 test\\n2 test\\n3 test\\n4 test\\n'\n    7: \n    1: import pytest\n    2: import delegator\n    3: \n>>> 4: def test_chain():\n    5:     c = delegator.chain(\"seq 4 | awk '{ print $0 \\\" test\\\"; }'\")\n    6:     assert c.out == '1 test\\n2 test\\n3 test\\n4 test\\n'\n    7: ",
+  "line_numbers": [
+    [
+      2,
+      2
+    ],
+    [
+      4,
+      4
+    ]
+  ],
+  "explanation": "The test invokes delegator.chain with a shell command string: \"seq 4 | awk '{ print $0 \\\" test\\\"; }'\". delegator.chain is a thin wrapper that executes shell commands (typically via subprocess/sh -c). Executing shell command strings is inherently dangerous if any portion of that string can be influenced by user input \u2014 it leads to command/shell injection. In this snippet the command is static and hard-coded (no external input), so this particular instance is not immediately exploitable. However, the pattern (building command strings and executing them via delegator.chain) is risky and should be treated as a security concern in production code. Additional risks include reliance on external binaries (seq, awk) which can be hijacked via PATH manipulation or replaced on the system, and no explicit handling of return codes or errors (possible information disclosure or silent failures). There are no authentication/authorization or cryptographic operations in this code.",
+  "remediation": [
+    "Avoid executing shell commands with shell=True or by passing a single command string. Use subprocess.run([...], shell=False) with an argument list to avoid shell interpretation.",
+    "If external commands are required, pass arguments as a list rather than concatenating into a single string, and do not include untrusted data directly in the command string.",
+    "Validate and strictly sanitize any input that may become part of a command. Prefer allowlists (explicit permitted values) over blacklists or escaping.",
+    "Use absolute paths for external binaries or verify executable paths with shutil.which() to prevent PATH hijacking.",
+    "Run such code with least privilege, and where possible execute external binaries in restricted environments (containers, sandboxes) during tests and production.",
+    "In tests, mock out external command execution (e.g., monkeypatch delegator.chain) to avoid executing real system binaries and to make tests deterministic and safe.",
+    "Check and handle return codes and exceptions from command execution, and avoid leaking sensitive environment information in error messages."
+  ],
+  "discovered_at": "2025-08-29T10:49:44.213144",
+  "github_url": "https://github.com/amitt001/delegator.py/blob/master/tests/test_chain.py",
+  "commit_sha": "aae603d25a26f645e43c03d476c51ed1cc9afced",
+  "is_externally_reachable": false,
+  "exploitability_score": 0.2,
+  "attack_vector": "local",
+  "entry_points": [
+    "tests/test_chain.py -> delegator.chain(command_string)",
+    "delegator.chain / delegator.run style APIs (general library entry points that execute shell commands)",
+    "Environment PATH used when resolving external binaries (implicit entry point via process environment)"
+  ],
+  "exploitation_complexity": "medium",
+  "cvss_score": 0.8153999999999999
+}

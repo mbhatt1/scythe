@@ -1,0 +1,66 @@
+{
+  "repo_name": "cs01/pygdbmi",
+  "file_path": "tests/test_gdbcontroller.py",
+  "vulnerability_type": "Insecure use of external processes / Command execution",
+  "severity": "medium",
+  "confidence": 0.85,
+  "code_snippet": "    22:     MAKE_CMD = \"make\"\n    23: \n    24: \n    25: def _get_c_program(makefile_target_name: str, binary_name: str) -> str:\n    26:     \"\"\"build c program and return path to binary\"\"\"\n>>> 27:     if not shutil.which(MAKE_CMD):\n>>> 28:         raise AssertionError(\n>>> 29:             'Could not find executable \"%s\". Ensure it is installed and on your $PATH.'\n>>> 30:             % MAKE_CMD\n>>> 31:         )\n    32: \n    33:     SAMPLE_C_CODE_DIR = os.path.join(\n    34:         os.path.dirname(os.path.realpath(__file__)), \"sample_c_app\"\n    35:     )\n    36:     binary_path = os.path.join(SAMPLE_C_CODE_DIR, binary_name)\n    28:         raise AssertionError(\n    29:             'Could not find executable \"%s\". Ensure it is installed and on your $PATH.'\n    30:             % MAKE_CMD\n    31:         )\n    32: \n>>> 33:     SAMPLE_C_CODE_DIR = os.path.join(\n>>> 34:         os.path.dirname(os.path.realpath(__file__)), \"sample_c_app\"\n>>> 35:     )\n>>> 36:     binary_path = os.path.join(SAMPLE_C_CODE_DIR, binary_name)\n>>> 37:     # Build C program\n>>> 38:     subprocess.check_output(\n>>> 39:         [MAKE_CMD, makefile_target_name, \"-C\", SAMPLE_C_CODE_DIR, \"--quiet\"]\n>>> 40:     )\n>>> 41:     return binary_path\n    42: \n    43: \n    44: def test_controller() -> None:\n    45:     \"\"\"Build a simple C program, then run it with GdbController and verify the output is parsed\n    46:     as expected\"\"\"\n    33:     SAMPLE_C_CODE_DIR = os.path.join(\n    34:         os.path.dirname(os.path.realpath(__file__)), \"sample_c_app\"\n    35:     )\n    36:     binary_path = os.path.join(SAMPLE_C_CODE_DIR, binary_name)\n    37:     # Build C program\n>>> 38:     subprocess.check_output(\n>>> 39:         [MAKE_CMD, makefile_target_name, \"-C\", SAMPLE_C_CODE_DIR, \"--quiet\"]\n>>> 40:     )\n    41:     return binary_path\n    42: \n    43: \n    44: def test_controller() -> None:\n    45:     \"\"\"Build a simple C program, then run it with GdbController and verify the output is parsed\n    51:     c_hello_world_binary = _get_c_program(\"hello\", \"pygdbmiapp.a\")\n    52: \n    53:     if USING_WINDOWS:\n    54:         c_hello_world_binary = c_hello_world_binary.replace(\"\\\\\", \"/\")\n    55:     # Load the binary and its symbols in the gdb subprocess\n>>> 56:     responses = gdbmi.write(\n>>> 57:         \"-file-exec-and-symbols %s\" % c_hello_world_binary, timeout_sec=1\n>>> 58:     )\n    59: \n    60:     # Verify output was parsed into a list of responses\n    61:     assert len(responses) != 0\n    62:     response = responses[0]\n    63:     assert set(response.keys()) == {\"message\", \"type\", \"payload\", \"stream\", \"token\"}\n    66:     assert response[\"type\"] == \"notify\"\n    67:     assert response[\"payload\"] == {\"id\": \"i1\"}\n    68:     assert response[\"stream\"] == \"stdout\"\n    69:     assert response[\"token\"] is None\n    70: \n>>> 71:     responses = gdbmi.write([\"-file-list-exec-source-files\", \"-break-insert main\"])\n>>> 72:     assert len(responses) != 0\n>>> 73: \n>>> 74:     responses = gdbmi.write([\"-exec-run\", \"-exec-continue\"], timeout_sec=3)\n    75: \n    76:     # Test GdbTimeoutError exception\n    77:     with pytest.raises(GdbTimeoutError):\n    78:         gdbmi.get_gdb_response(timeout_sec=0)\n    79: \n    81:     gdbmi.exit()\n    82:     assert gdbmi.gdb_process is None\n    83: \n    84:     # Test NoGdbProcessError exception\n    85:     got_no_process_exception = False\n>>> 86:     try:\n>>> 87:         responses = gdbmi.write(\"-file-exec-and-symbols %s\" % c_hello_world_binary)\n>>> 88:     except OSError:\n>>> 89:         got_no_process_exception = True\n>>> 90:     assert got_no_process_exception is True\n    91: \n    92:     # Respawn and test signal handling\n    93:     gdbmi.spawn_new_gdb_subprocess()\n    94:     responses = gdbmi.write(\n    95:         \"-file-exec-and-symbols %s\" % c_hello_world_binary, timeout_sec=1\n    88:     except OSError:\n    89:         got_no_process_exception = True\n    90:     assert got_no_process_exception is True\n    91: \n    92:     # Respawn and test signal handling\n>>> 93:     gdbmi.spawn_new_gdb_subprocess()\n>>> 94:     responses = gdbmi.write(\n>>> 95:         \"-file-exec-and-symbols %s\" % c_hello_world_binary, timeout_sec=1\n>>> 96:     )\n>>> 97:     responses = gdbmi.write([\"-break-insert main\", \"-exec-run\"])\n    98: \n    99: \n    100: @pytest.mark.skip()\n    101: def test_controller_buffer_randomized() -> None:\n    102:     \"\"\"\n    111:     datafile_path = \"%s/response_samples.txt\" % (test_directory)\n    112: \n    113:     gdbmi = GdbController()\n    114:     for stream in gdbmi._incomplete_output.keys():  # type: ignore[attr-defined]\n    115:         responses = []\n>>> 116:         with open(datafile_path, \"rb\") as f:\n>>> 117:             while True:\n>>> 118:                 n = random.randint(1, 100)\n>>> 119:                 # read random number of bytes to simulate incomplete responses\n>>> 120:                 gdb_mi_simulated_output = f.read(n)\n>>> 121:                 if gdb_mi_simulated_output == b\"\":\n    122:                     break  # EOF\n    123: \n    124:                 # let the controller try to parse this additional raw gdb output\n    125:                 responses += gdbmi._get_responses_list(gdb_mi_simulated_output, stream)  # type: ignore[attr-defined]\n    126:         assert len(responses) == 141",
+  "line_numbers": [
+    [
+      27,
+      31
+    ],
+    [
+      33,
+      41
+    ],
+    [
+      38,
+      40
+    ],
+    [
+      56,
+      58
+    ],
+    [
+      71,
+      74
+    ],
+    [
+      86,
+      90
+    ],
+    [
+      93,
+      97
+    ],
+    [
+      116,
+      121
+    ]
+  ],
+  "explanation": "The test file exercises external programs (make/mingw32-make and gdb) and builds/executes a C binary from the repository. The code calls subprocess.check_output([MAKE_CMD, makefile_target_name, \"-C\", SAMPLE_C_CODE_DIR, \"--quiet\"]) which uses the safe list form for subprocess invocation (good). However, the tests still run arbitrary build steps (Makefile) and spawn gdb on a built binary. If the repository or test data is untrusted or an attacker can modify sample_c_app or the Makefile, running the tests can result in arbitrary commands being executed on the test runner (command execution risk).\n\nAdditionally, the code constructs gdb MI commands by string formatting: gdbmi.write(\"-file-exec-and-symbols %s\" % c_hello_world_binary). Passing an unescaped filesystem path directly into a command string that is parsed by another CLI (gdb/MI) can lead to argument injection or parsing issues if the path contains spaces or specially crafted characters. While not a classic shell injection (because these strings are passed to gdb through pipes rather than a shell), malformed paths might cause gdb to interpret extra tokens as separate MI commands or arguments, enabling unexpected behavior.\n\nThere is also an overly broad exception catch (except OSError) used to detect a NoGdbProcessError; catching such a broad exception class can hide unrelated OS errors and makes the test less precise.\n\nFinally, the tests rely on a third-party module (pygdbmi) and spawn a gdb subprocess; if pygdbmi or the underlying gdb binary contain vulnerabilities, running these tests may expose the test runner environment.\n\nPositive notes: subprocess.check_output is used with an argument list (not shell=True), and most file path construction uses os.path functions which reduce some risks.\n",
+  "remediation": [
+    "Avoid executing untrusted build artifacts or Makefiles during automated tests. If tests must build artifacts, run them in a restricted sandbox or CI runner specifically intended for executing repository code (e.g., ephemeral containers, restricted user accounts, or virtualization).",
+    "Ensure sample_c_app and its Makefile are trustworthy and reviewed. Consider using prebuilt, verified test binaries rather than building within tests.",
+    "When passing filesystem paths to gdb via gdbmi.write, escape or quote the path appropriately so gdb treats it as a single argument. Prefer using APIs that accept argument lists/structured command parameters rather than concatenated strings. If gdbmi.write accepts lists of commands/arguments, use that form (e.g., gdbmi.write(['-file-exec-and-symbols', c_hello_world_binary])) or wrap the path in quotes accepted by gdb MI.",
+    "Tighten exception handling: catch the specific exception that indicates the gdb process is absent (e.g., catch NoGdbProcessError if provided by the library) instead of OSError.",
+    "Validate or canonicalize paths used in tests to ensure they do not contain unexpected characters (e.g., newlines, MI tokens, or shell metacharacters).",
+    "Audit and pin third-party dependencies (pygdbmi and gdb) to known-good versions and monitor for CVEs. Run tests in isolated environments to reduce blast radius.",
+    "Add explicit assertions or guard rails to ensure external commands succeed and fail in a controlled manner (e.g., check CalledProcessError output and surface clear errors rather than allowing unexpected behavior)."
+  ],
+  "discovered_at": "2025-08-29T11:26:48.173261",
+  "github_url": "https://github.com/cs01/pygdbmi/blob/master/tests/test_gdbcontroller.py",
+  "commit_sha": "c567ac556fc256222453b32c9cdbd5172346c558",
+  "is_externally_reachable": false,
+  "exploitability_score": 0.18,
+  "attack_vector": "local",
+  "entry_points": [
+    "pytest running tests/test_gdbcontroller.py -> test_controller()",
+    "tests._get_c_program(makefile_target_name, binary_name) invoked from test_controller",
+    "shutil.which(MAKE_CMD) which uses PATH to locate the 'make' binary",
+    "subprocess.check_output([MAKE_CMD, makefile_target_name, '-C', SAMPLE_C_CODE_DIR, '--quiet'])"
+  ],
+  "exploitation_complexity": "medium",
+  "cvss_score": 0.7352999999999998
+}

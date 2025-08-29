@@ -1,0 +1,54 @@
+{
+  "repo_name": "openai/evals",
+  "file_path": "evals/api.py",
+  "vulnerability_type": "Denial of Service (uncaught exceptions / uncontrolled CPU)",
+  "severity": "medium",
+  "confidence": 0.9,
+  "code_snippet": "    50:         self, prompt: Union[OpenAICreatePrompt, OpenAICreateChatPrompt, Prompt], **kwargs\n    51:     ) -> CompletionResult:\n    52:         return DummyCompletionResult()\n    53: \n    54: \n>>> 55: def record_and_check_match(\n>>> 56:     prompt: Any,\n>>> 57:     sampled: str,\n>>> 58:     expected: Union[str, list[str], tuple[str]],\n>>> 59:     separator: Callable[[str], bool] = None,\n>>> 60:     options: Optional[list[str]] = None,\n>>> 61: ):\n>>> 62:     \"\"\"\n>>> 63:     Records and checks if a sampled response from a CompletionFn matches the expected result.\n>>> 64: \n>>> 65:     Args:\n>>> 66:         prompt: The input prompt.\n>>> 67:         sampled: The sampled response from the model.\n>>> 68:         expected: The expected response or list of responses.\n>>> 69:         separator: Optional function to check if a character is a separator.\n>>> 70:         options: Optional list of options to match against the sampled response.\n>>> 71: \n>>> 72:     Returns:\n>>> 73:         The matched option or None if no match found.\n>>> 74:     \"\"\"\n>>> 75:     if isinstance(expected, tuple):\n>>> 76:         expected = list(expected)\n>>> 77:     elif not isinstance(expected, list):\n>>> 78:         expected = [expected]\n>>> 79:     if options is None:\n>>> 80:         options = expected\n>>> 81: \n>>> 82:     picked = None\n>>> 83:     for option in options:\n>>> 84:         if not sampled.startswith(option):\n>>> 85:             continue\n>>> 86:         if (\n>>> 87:             separator is not None\n>>> 88:             and len(sampled) > len(option)\n>>> 89:             and not separator(sampled[len(option)])\n>>> 90:         ):\n>>> 91:             continue\n>>> 92:         picked = option\n>>> 93:         break\n>>> 94: \n>>> 95:     result = {\n>>> 96:         \"prompt\": prompt,\n>>> 97:         \"sampled\": sampled,\n>>> 98:         \"options\": options,\n>>> 99:         \"picked\": picked,\n>>> 100:     }\n>>> 101:     match = picked in expected\n>>> 102:     result[\"expected\"] = expected\n>>> 103:     result[\"match\"] = match\n>>> 104:     record_match(match, expected=expected, picked=picked, sampled=sampled, options=options)\n>>> 105:     return picked\n    106: \n    70:         options: Optional list of options to match against the sampled response.\n    71: \n    72:     Returns:\n    73:         The matched option or None if no match found.\n    74:     \"\"\"\n>>> 75:     if isinstance(expected, tuple):\n>>> 76:         expected = list(expected)\n>>> 77:     elif not isinstance(expected, list):\n>>> 78:         expected = [expected]\n>>> 79:     if options is None:\n>>> 80:         options = expected\n>>> 81: \n    82:     picked = None\n    83:     for option in options:\n    84:         if not sampled.startswith(option):\n    85:             continue\n    86:         if (\n    78:         expected = [expected]\n    79:     if options is None:\n    80:         options = expected\n    81: \n    82:     picked = None\n>>> 83:     for option in options:\n>>> 84:         if not sampled.startswith(option):\n>>> 85:             continue\n>>> 86:         if (\n>>> 87:             separator is not None\n>>> 88:             and len(sampled) > len(option)\n>>> 89:             and not separator(sampled[len(option)])\n>>> 90:         ):\n>>> 91:             continue\n>>> 92:         picked = option\n>>> 93:         break\n    94: \n    95:     result = {\n    96:         \"prompt\": prompt,\n    97:         \"sampled\": sampled,\n    98:         \"options\": options,\n    81: \n    82:     picked = None\n    83:     for option in options:\n    84:         if not sampled.startswith(option):\n    85:             continue\n>>> 86:         if (\n>>> 87:             separator is not None\n>>> 88:             and len(sampled) > len(option)\n>>> 89:             and not separator(sampled[len(option)])\n>>> 90:         ):\n    91:             continue\n    92:         picked = option\n    93:         break\n    94: \n    95:     result = {\n    96:         \"prompt\": prompt,\n    97:         \"sampled\": sampled,\n    98:         \"options\": options,\n    99:         \"picked\": picked,\n    100:     }\n>>> 101:     match = picked in expected\n>>> 102:     result[\"expected\"] = expected\n>>> 103:     result[\"match\"] = match\n>>> 104:     record_match(match, expected=expected, picked=picked, sampled=sampled, options=options)\n>>> 105:     return picked\n    106: ",
+  "line_numbers": [
+    [
+      55,
+      105
+    ],
+    [
+      75,
+      81
+    ],
+    [
+      83,
+      93
+    ],
+    [
+      86,
+      90
+    ],
+    [
+      101,
+      105
+    ]
+  ],
+  "explanation": "The module itself is small and does not contain classic high-severity issues like remote code execution or SQL injection, but it does contain a number of weaknesses that can be abused in realistic contexts:\n\n1) Improper input validation / runtime type errors: record_and_check_match assumes that `options` (or `expected`) is a list of strings and that `sampled` is a str. If an element of `options` is not a string (e.g., a dict, int, or an attacker-controlled object), sampled.startswith(option) will raise a TypeError and can crash the caller. Similarly, if `sampled` is not a str this will raise. The function converts `expected` from a tuple to a list but does not validate element types.\n\n2) Unsafe caller-supplied callback use: The `separator` argument is an arbitrary callable invoked as separator(sampled[len(option)]). Because no exception handling or timeout is applied, a malicious or buggy separator can raise exceptions (causing a crash / DoS), run expensive computations (CPU exhaustion), or perform side effects.\n\n3) Information disclosure / insecure logging/storage: The function records the raw `prompt` and `sampled` into `result` and invokes record_match(match, expected=..., picked=..., sampled=..., options=...). If prompts or sampled text contain secrets or PII, these will be passed to the record storage/logging infrastructure without sanitization or redaction. That can lead to sensitive data leakage, log injection, or exfiltration when used in larger systems.\n\n4) Dependency risk: The call to record_match delegates storage/recording behavior to another module (evals.record). If that dependency is compromised or mishandles inputs (e.g., unsafely formats logs, writes to insecure locations, or is vulnerable to injection), this code propagates those risks.\n\n5) Error handling is minimal: Exceptions raised by startswith, separator, or the record_match call are not caught; they will propagate to the caller. In a multi-tenant or production environment this can cause crashes or unintended side effects.\n\nOverall, these issues are likely to result in reliability problems and potential data leakage rather than remote code execution. Impact depends on how this module is used (e.g., whether prompts contain secrets, whether untrusted code can supply separator/options).",
+  "remediation": [
+    "Validate and coerce input types: ensure `sampled` is a str and elements of `expected`/`options` are strings before calling startswith. Either coerce non-strings (e.g., str(option)) or skip/raise a controlled error with a clear message.",
+    "Harden use of `separator`: validate that separator is a callable with expected behavior; wrap calls to separator(...) in try/except to avoid crashes and consider a guarded execution policy. If separator is untrusted code, run it in a sandboxed environment or disallow untrusted callables.",
+    "Sanitize/redact sensitive data before recording: do not store raw prompts or completions if they may contain secrets. Implement redaction policies (e.g., mask tokens, PII) or require opt-in for storing sensitive fields. Alternatively, document clearly that callers must remove secrets and enforce via validation/filters.",
+    "Add defensive error handling: wrap potentially-faulting operations (startswith, separator invocation, record_match) with try/except, log meaningful and non-sensitive errors, and return safe failure values instead of letting exceptions propagate unchecked.",
+    "Limit input size: enforce maximum lengths on `prompt`, `sampled`, and options to reduce risk of log injection and resource exhaustion.",
+    "Harden or audit dependencies: review evals.record implementation to ensure it sanitizes inputs and stores data securely. Apply least privilege to any storage used by record_match.",
+    "Add unit tests and fuzzing: include tests with non-string options, malicious separator functions (raising exceptions or long-running), and very large inputs to ensure robust behavior.",
+    "Document security expectations: Clarify in API docs whether callers must redact secrets and what types are allowed for `separator`/`options`."
+  ],
+  "discovered_at": "2025-08-29T10:39:08.510908",
+  "github_url": "https://github.com/openai/evals/blob/main/evals/api.py",
+  "commit_sha": "bbb6b7c728a00e831c8cfe95bbd577cda6c1c1d9",
+  "is_externally_reachable": false,
+  "exploitability_score": 0.12,
+  "attack_vector": "local",
+  "entry_points": [
+    "record_and_check_match(...) \u2014 library function; reachable by any code that imports evals.api and calls this function",
+    "Indirect: any eval/test harness code in the repo (or third-party code) that calls record_and_check_match (e.g., evaluation runners, hooks that process model outputs)",
+    "Indirect: code that calls record_and_check_match with user-supplied `expected`, `options`, or `separator` (for example, a web service that accepts evaluation definitions from users and executes them locally)"
+  ],
+  "exploitation_complexity": "high",
+  "cvss_score": 0.398352
+}

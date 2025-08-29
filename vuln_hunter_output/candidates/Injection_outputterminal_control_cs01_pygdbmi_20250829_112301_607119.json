@@ -1,0 +1,52 @@
+{
+  "repo_name": "cs01/pygdbmi",
+  "file_path": "pygdbmi/printcolor.py",
+  "vulnerability_type": "Injection (output/terminal control)",
+  "severity": "low",
+  "confidence": 0.9,
+  "code_snippet": "    11: ]\n    12: \n    13: \n    14: USING_WINDOWS = os.name == \"nt\"\n    15: \n>>> 16: \n>>> 17: def print_red(x: Any) -> None:\n>>> 18:     if USING_WINDOWS:\n>>> 19:         print(x)\n>>> 20:     else:\n    21:         print(f\"\\033[91m {x}\\033[00m\")\n    22: \n    23: \n    24: def print_green(x: Any) -> None:\n    25:     if USING_WINDOWS:\n    18:     if USING_WINDOWS:\n    19:         print(x)\n    20:     else:\n    21:         print(f\"\\033[91m {x}\\033[00m\")\n    22: \n>>> 23: \n>>> 24: def print_green(x: Any) -> None:\n>>> 25:     if USING_WINDOWS:\n>>> 26:         print(x)\n>>> 27:     else:\n    28:         print(f\"\\033[92m {x}\\033[00m\")\n    29: \n    30: \n    31: def print_cyan(x: Any) -> None:\n    32:     if USING_WINDOWS:\n    25:     if USING_WINDOWS:\n    26:         print(x)\n    27:     else:\n    28:         print(f\"\\033[92m {x}\\033[00m\")\n    29: \n>>> 30: \n>>> 31: def print_cyan(x: Any) -> None:\n>>> 32:     if USING_WINDOWS:\n>>> 33:         print(x)\n>>> 34:     else:\n    35:         print(f\"\\033[96m {x}\\033[00m\")\n    36: \n    37: \n    38: def fmt_green(x: Any) -> str:\n    39:     if USING_WINDOWS:\n    32:     if USING_WINDOWS:\n    33:         print(x)\n    34:     else:\n    35:         print(f\"\\033[96m {x}\\033[00m\")\n    36: \n>>> 37: \n>>> 38: def fmt_green(x: Any) -> str:\n>>> 39:     if USING_WINDOWS:\n>>> 40:         return x\n>>> 41:     else:\n    42:         return f\"\\033[92m {x}\\033[00m\"\n    43: \n    44: \n    45: def fmt_cyan(x: Any) -> str:\n    46:     if USING_WINDOWS:\n    39:     if USING_WINDOWS:\n    40:         return x\n    41:     else:\n    42:         return f\"\\033[92m {x}\\033[00m\"\n    43: \n>>> 44: \n>>> 45: def fmt_cyan(x: Any) -> str:\n>>> 46:     if USING_WINDOWS:\n>>> 47:         return x\n>>> 48:     else:\n    49:         return f\"\\033[96m {x}\\033[00m\"\n    50: ",
+  "line_numbers": [
+    [
+      16,
+      20
+    ],
+    [
+      23,
+      27
+    ],
+    [
+      30,
+      34
+    ],
+    [
+      37,
+      41
+    ],
+    [
+      44,
+      48
+    ]
+  ],
+  "explanation": "The module formats and prints arbitrary values inside ANSI escape sequences without any sanitization. If any caller passes attacker-controlled strings (for example, log messages, filenames, or user input) these strings are inserted directly inside the ANSI color sequences (e.g. f\"\\033[92m {x}\\033[00m\"). This allows an attacker to inject additional ANSI/VT100 control sequences (escape bytes, CSI, OSC, etc.) which can alter terminal state, manipulate output (log forging), set window titles, produce clickable hyperlinks, trigger audible bells, or exploit terminal-specific sequences such as OSC 52 (clipboard manipulation) depending on the terminal implementation. While this is not generally a code-execution vulnerability on the host, it is a real terminal/UX-based injection risk and can be used to confuse operators, hide or forge logs, or exfiltrate small amounts of data via terminal features.\n\nAdditionally, the fmt_* functions are annotated to return str but return the original x when USING_WINDOWS is True; if x is not a str this is a type mismatch and may cause calling code to fail or behave unexpectedly.\n\nNo other sensitive APIs (authentication, crypto, file I/O, network) are used in this file. There are no third-party dependencies in this module.",
+  "remediation": [
+    "Sanitize or encode user-controlled strings before embedding them in ANSI sequences. At minimum, remove or escape ESC (\\x1b) and other control characters (e.g. strip bytes in the C0/C1 ranges) from x.",
+    "Prefer printing color control codes and the sanitized content as separate arguments to avoid accidental interpretation, e.g. print('\\033[92m', safe_text, '\\033[00m') where safe_text contains no control characters.",
+    "Use a well-maintained terminal/color library (e.g. rich, colorama) that has documented handling of unsafe input, or provide a helper that explicitly escapes control characters.",
+    "Ensure fmt_* returns a str on all platforms by doing return str(x) when USING_WINDOWS is True, and keep type annotations consistent.",
+    "If the data is intended to be machine-parsable logs, avoid embedding raw color codes in logs; use a separate structured field for severity/level instead of colorization.",
+    "Document that these helpers expect already-sanitized / display-safe input, and audit call sites that feed user-controlled data into them."
+  ],
+  "discovered_at": "2025-08-29T11:22:27.654162",
+  "github_url": "https://github.com/cs01/pygdbmi/blob/master/pygdbmi/printcolor.py",
+  "commit_sha": "39d473fe2ea3053a05b9010b3bc730b5e6f646b0",
+  "is_externally_reachable": true,
+  "exploitability_score": 0.35,
+  "attack_vector": "local",
+  "entry_points": [
+    "print_red(x), print_green(x), print_cyan(x) \u2014 any call site that passes attacker-controlled strings",
+    "fmt_green(x), fmt_cyan(x) \u2014 formatting functions that return strings containing attacker-controlled data",
+    "Typical sources that can feed above functions: CLI arguments (sys.argv), stdin, environment variables, files read by the application, network inputs handled by an application that imports / uses these functions, gdb output if this library forwards gdb text to these printers, log files that are later viewed with these formatters"
+  ],
+  "exploitation_complexity": "low",
+  "cvss_score": 1.5624
+}

@@ -1,0 +1,140 @@
+{
+  "start_time": "2025-08-29T11:58:20.587297",
+  "processed_repos": [
+    "amoffat/sh",
+    "mhaskar/XMLDecoder-payload-generator",
+    "holzschu/python3_ios",
+    "huggingface/pytorch-image-models"
+  ],
+  "stats": {
+    "repos_analyzed": 4,
+    "files_scanned": 5,
+    "vulnerabilities_found": 10,
+    "false_positives": 0,
+    "patterns_learned": 0,
+    "ai_calls_made": 4
+  },
+  "search_queries_used": [
+    {
+      "query": "language:Python \"exec(\"",
+      "description": "Search for exec( usage in Python (potential RCE)",
+      "expected_vuln_types": [
+        "RCE"
+      ],
+      "priority": 7
+    },
+    {
+      "query": "language:Python \"exec(\"",
+      "description": "Search for exec( usage in Python (potential XSS)",
+      "expected_vuln_types": [
+        "XSS"
+      ],
+      "priority": 7
+    },
+    {
+      "query": "language:Python \"eval(\"",
+      "description": "Search for eval( usage in Python (potential RCE)",
+      "expected_vuln_types": [
+        "RCE"
+      ],
+      "priority": 7
+    },
+    {
+      "query": "language:Python \"eval(\"",
+      "description": "Search for eval( usage in Python (potential XSS)",
+      "expected_vuln_types": [
+        "XSS"
+      ],
+      "priority": 7
+    },
+    {
+      "query": "language:Python \"subprocess\"",
+      "description": "Search for subprocess usage in Python (potential RCE)",
+      "expected_vuln_types": [
+        "RCE"
+      ],
+      "priority": 7
+    },
+    {
+      "query": "language:Python \"subprocess\"",
+      "description": "Search for subprocess usage in Python (potential XSS)",
+      "expected_vuln_types": [
+        "XSS"
+      ],
+      "priority": 7
+    },
+    {
+      "query": "language:C \"strcpy\"",
+      "description": "Search for strcpy usage in C (potential RCE)",
+      "expected_vuln_types": [
+        "RCE"
+      ],
+      "priority": 7
+    },
+    {
+      "query": "language:C \"strcpy\"",
+      "description": "Search for strcpy usage in C (potential XSS)",
+      "expected_vuln_types": [
+        "XSS"
+      ],
+      "priority": 7
+    },
+    {
+      "query": "language:C \"gets\"",
+      "description": "Search for gets usage in C (potential RCE)",
+      "expected_vuln_types": [
+        "RCE"
+      ],
+      "priority": 7
+    },
+    {
+      "query": "language:C \"gets\"",
+      "description": "Search for gets usage in C (potential XSS)",
+      "expected_vuln_types": [
+        "XSS"
+      ],
+      "priority": 7
+    },
+    {
+      "query": "language:C \"sprintf\"",
+      "description": "Search for sprintf usage in C (potential RCE)",
+      "expected_vuln_types": [
+        "RCE"
+      ],
+      "priority": 7
+    },
+    {
+      "query": "language:C \"sprintf\"",
+      "description": "Search for sprintf usage in C (potential XSS)",
+      "expected_vuln_types": [
+        "XSS"
+      ],
+      "priority": 7
+    },
+    {
+      "query": "\"rce\" stars:>10",
+      "description": "Popular repos with rce (potential RCE)",
+      "expected_vuln_types": [
+        "RCE"
+      ],
+      "priority": 5
+    },
+    {
+      "query": "\"script\" stars:>10",
+      "description": "Popular repos with script (potential XSS)",
+      "expected_vuln_types": [
+        "XSS"
+      ],
+      "priority": 5
+    },
+    {
+      "query": "\"html\" stars:>10",
+      "description": "Popular repos with html (potential XSS)",
+      "expected_vuln_types": [
+        "XSS"
+      ],
+      "priority": 5
+    }
+  ],
+  "vulnerabilities_count": 10
+}

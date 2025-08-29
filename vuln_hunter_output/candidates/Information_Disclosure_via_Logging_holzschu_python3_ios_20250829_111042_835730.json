@@ -1,0 +1,46 @@
+{
+  "repo_name": "holzschu/python3_ios",
+  "file_path": "extraPackages/numpy-1.16.0/numpy/distutils/command/config_compiler.py",
+  "vulnerability_type": "Information Disclosure via Logging",
+  "severity": "low",
+  "confidence": 0.8,
+  "code_snippet": "    3: from distutils.core import Command\n    4: from numpy.distutils import log\n    5: \n    6: #XXX: Linker flags\n    7: \n>>> 8: def show_fortran_compilers(_cache=None):\n>>> 9:     # Using cache to prevent infinite recursion.\n>>> 10:     if _cache:\n>>> 11:         return\n>>> 12:     elif _cache is None:\n>>> 13:         _cache = []\n>>> 14:     _cache.append(1)\n>>> 15:     from numpy.distutils.fcompiler import show_fcompilers\n>>> 16:     import distutils.core\n>>> 17:     dist = distutils.core._setup_distribution\n>>> 18:     show_fcompilers(dist)\n    19: \n    20: class config_fc(Command):\n    21:     \"\"\" Distutils command to hold user specified options\n    22:     to Fortran compilers.\n    23: \n    56:         self.arch = None\n    57:         self.debug = None\n    58:         self.noopt = None\n    59:         self.noarch = None\n    60: \n>>> 61:     def finalize_options(self):\n>>> 62:         log.info('unifing config_fc, config, build_clib, build_ext, build commands --fcompiler options')\n>>> 63:         build_clib = self.get_finalized_command('build_clib')\n>>> 64:         build_ext = self.get_finalized_command('build_ext')\n>>> 65:         config = self.get_finalized_command('config')\n>>> 66:         build = self.get_finalized_command('build')\n>>> 67:         cmd_list = [self, config, build_clib, build_ext, build]\n>>> 68:         for a in ['fcompiler']:\n>>> 69:             l = []\n>>> 70:             for c in cmd_list:\n>>> 71:                 v = getattr(c, a)\n>>> 72:                 if v is not None:\n>>> 73:                     if not isinstance(v, str): v = v.compiler_type\n>>> 74:                     if v not in l: l.append(v)\n>>> 75:             if not l: v1 = None\n>>> 76:             else: v1 = l[0]\n>>> 77:             if len(l)>1:\n>>> 78:                 log.warn('  commands have different --%s options: %s'\\\n>>> 79:                          ', using first in list as default' % (a, l))\n>>> 80:             if v1:\n>>> 81:                 for c in cmd_list:\n>>> 82:                     if getattr(c, a) is None: setattr(c, a, v1)\n    83: \n    84:     def run(self):\n    85:         # Do nothing.\n    86:         return\n    87: \n    97:         ]\n    98: \n    99:     def initialize_options(self):\n    100:         self.compiler = None\n    101: \n>>> 102:     def finalize_options(self):\n>>> 103:         log.info('unifing config_cc, config, build_clib, build_ext, build commands --compiler options')\n>>> 104:         build_clib = self.get_finalized_command('build_clib')\n>>> 105:         build_ext = self.get_finalized_command('build_ext')\n>>> 106:         config = self.get_finalized_command('config')\n>>> 107:         build = self.get_finalized_command('build')\n>>> 108:         cmd_list = [self, config, build_clib, build_ext, build]\n>>> 109:         for a in ['compiler']:\n>>> 110:             l = []\n>>> 111:             for c in cmd_list:\n>>> 112:                 v = getattr(c, a)\n>>> 113:                 if v is not None:\n>>> 114:                     if not isinstance(v, str): v = v.compiler_type\n>>> 115:                     if v not in l: l.append(v)\n>>> 116:             if not l: v1 = None\n>>> 117:             else: v1 = l[0]\n>>> 118:             if len(l)>1:\n>>> 119:                 log.warn('  commands have different --%s options: %s'\\\n>>> 120:                          ', using first in list as default' % (a, l))\n>>> 121:             if v1:\n>>> 122:                 for c in cmd_list:\n>>> 123:                     if getattr(c, a) is None: setattr(c, a, v1)\n    124:         return\n    125: \n    126:     def run(self):\n    127:         # Do nothing.\n    128:         return",
+  "line_numbers": [
+    [
+      8,
+      18
+    ],
+    [
+      61,
+      82
+    ],
+    [
+      102,
+      123
+    ]
+  ],
+  "explanation": "This file itself does not directly execute shell commands, open sockets, or perform cryptographic operations. It implements distutils Command subclasses that accept user-supplied build options (compiler type, compiler executables, flags, etc.) and normalize/propagate them across other distutils commands. The primary security concerns are indirect: user-controllable values (from command-line options) are stored in attributes (e.g. fcompiler, f77exec, f77flags, compiler) without validation or sanitization. Those attributes are later used by other parts of distutils/numpy.distutils to locate and invoke compilers. If those downstream invocations construct shell commands unsafely (for example using shell=True or concatenating flags into a shell string), an attacker controlling these options could achieve command injection. The code also uses an internal/private attribute distutils.core._setup_distribution (in show_fortran_compilers), which is brittle and could be tampered with in unusual environments. Logging of options (log.info/log.warn) could leak sensitive build flags or paths to logs. Finally, some attribute accesses assume objects have attributes like compiler_type; if these are malformed, an unhandled AttributeError/TypeError could crash the process (denial of service).",
+  "remediation": [
+    "Validate and sanitize user-supplied build options early. Prefer whitelisting allowed compiler names and known flag patterns instead of blacklisting.",
+    "When invoking compilers elsewhere in the codebase, ensure subprocess calls use argument lists (no shell=True) and avoid constructing command lines by concatenating untrusted strings.",
+    "Avoid depending on private/internal attributes such as distutils.core._setup_distribution; use public APIs or guard access with try/except and clear comments about assumptions.",
+    "Reduce sensitive logging: avoid logging full flags or paths unless explicitly requested; use log levels and redact sensitive data.",
+    "Add defensive type checks and try/except around attribute access (e.g., when using v.compiler_type) to prevent crashes due to malformed command objects.",
+    "Document and enforce an API for compiler specification (e.g., structured dict/object) so downstream code does not need to parse arbitrary strings.",
+    "If possible, perform canonicalization (e.g., shlex.split for flags) and reject suspicious tokens (shell metacharacters) before passing them to build tools."
+  ],
+  "discovered_at": "2025-08-29T11:10:17.225399",
+  "github_url": "https://github.com/holzschu/python3_ios/blob/master/extraPackages/numpy-1.16.0/numpy/distutils/command/config_compiler.py",
+  "commit_sha": "bf170063ede89da46b50e9925c4f55d3cb2d9a9b",
+  "is_externally_reachable": false,
+  "exploitability_score": 0.15,
+  "attack_vector": "local",
+  "entry_points": [
+    "Invoking distutils/setuptools build/install commands that instantiate these Command classes (e.g. running python setup.py build, python setup.py install, or pip installing numpy from source)",
+    "Requesting help that triggers show_fortran_compilers (python setup.py --help-fcompiler or equivalent help invocation)",
+    "Any code path that finalizes distutils commands and calls config_fc.finalize_options or config_cc.finalize_options (these are invoked as part of the distutils command lifecycle during build/config)",
+    "Indirectly during automated builds/CI that run package builds (if numpy is built from source during the CI run)"
+  ],
+  "exploitation_complexity": "high",
+  "cvss_score": 0.5355750000000001
+}

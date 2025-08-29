@@ -1,0 +1,70 @@
+{
+  "repo_name": "Jflick58/wasm_exec",
+  "file_path": "tests/test_wasm_exec.py",
+  "vulnerability_type": "Potential Information Disclosure",
+  "severity": "high",
+  "confidence": 0.8,
+  "code_snippet": "    1: import pytest  # type: ignore\n    2: \n    3: from wasm_exec import Result, WasmExecError, WasmExecutor\n    4: \n    5: \n>>> 6: def test_wasm_exec_without_fuel():\n>>> 7:     code = \"print('Hello, world!')\"\n>>> 8:     wasm = WasmExecutor()\n>>> 9:     result = wasm.exec(code)\n>>> 10:     assert isinstance(result, Result)\n>>> 11:     assert result.text == \"Hello, world!\"\n>>> 12:     assert result.mem_size > 0\n>>> 13:     assert result.data_len > 0\n    14:     assert result.fuel_consumed is None\n    15: \n    16: \n    17: def test_wasm_exec_with_fuel():\n    18:     code = \"print('Hello, world!')\"\n    10:     assert isinstance(result, Result)\n    11:     assert result.text == \"Hello, world!\"\n    12:     assert result.mem_size > 0\n    13:     assert result.data_len > 0\n    14:     assert result.fuel_consumed is None\n>>> 15: \n>>> 16: \n>>> 17: def test_wasm_exec_with_fuel():\n>>> 18:     code = \"print('Hello, world!')\"\n>>> 19:     wasm = WasmExecutor(use_fuel=True, fuel=400_000_000)\n>>> 20:     result = wasm.exec(code)\n>>> 21:     assert isinstance(result, Result)\n>>> 22:     assert result.text == \"Hello, world!\"\n>>> 23:     assert result.mem_size > 0\n    24:     assert result.data_len > 0\n    25:     assert result.fuel_consumed > 0\n    26: \n    27: \n    28: def test_wasm_exec_with_error():\n    20:     result = wasm.exec(code)\n    21:     assert isinstance(result, Result)\n    22:     assert result.text == \"Hello, world!\"\n    23:     assert result.mem_size > 0\n    24:     assert result.data_len > 0\n>>> 25:     assert result.fuel_consumed > 0\n>>> 26: \n>>> 27: \n>>> 28: def test_wasm_exec_with_error():\n>>> 29:     code = \"undefined_function()\"\n    30:     wasm = WasmExecutor()\n    31:     with pytest.raises(WasmExecError):\n    32:         wasm.exec(code)\n    33: \n    34: \n    26: \n    27: \n    28: def test_wasm_exec_with_error():\n    29:     code = \"undefined_function()\"\n    30:     wasm = WasmExecutor()\n>>> 31:     with pytest.raises(WasmExecError):\n>>> 32:         wasm.exec(code)\n>>> 33: \n>>> 34: \n>>> 35: def test_wasm_exec_large_output():\n>>> 36:     code = \"print('A' * 1000000)\"\n>>> 37:     wasm = WasmExecutor()\n    38:     result = wasm.exec(code)\n    39:     assert isinstance(result, Result)\n    40:     assert len(result.text) == 1000000\n    41: \n    42: \n    34: \n    35: def test_wasm_exec_large_output():\n    36:     code = \"print('A' * 1000000)\"\n    37:     wasm = WasmExecutor()\n    38:     result = wasm.exec(code)\n>>> 39:     assert isinstance(result, Result)\n>>> 40:     assert len(result.text) == 1000000\n>>> 41: \n>>> 42: \n>>> 43: def test_wasm_exec_multi_line_input():\n>>> 44:     code = \"\"\"\n>>> 45:     a = 5\n>>> 46:     for i in range(0, 10):\n    47:         print(i + a)\"\"\"\n    48:     wasm = WasmExecutor()\n    49:     result = wasm.exec(code)\n    50:     assert isinstance(result, Result)\n    51:     assert result.mem_size > 0\n    43: def test_wasm_exec_multi_line_input():\n    44:     code = \"\"\"\n    45:     a = 5\n    46:     for i in range(0, 10):\n    47:         print(i + a)\"\"\"\n>>> 48:     wasm = WasmExecutor()\n>>> 49:     result = wasm.exec(code)\n>>> 50:     assert isinstance(result, Result)\n>>> 51:     assert result.mem_size > 0\n>>> 52:     assert result.data_len > 0\n    53:     assert result.fuel_consumed is None\n    54: \n    55: \n    56: def test_wasm_exec_with_locals():\n    57:     code = \"print(number * 10)\"\n    49:     result = wasm.exec(code)\n    50:     assert isinstance(result, Result)\n    51:     assert result.mem_size > 0\n    52:     assert result.data_len > 0\n    53:     assert result.fuel_consumed is None\n>>> 54: \n>>> 55: \n>>> 56: def test_wasm_exec_with_locals():\n>>> 57:     code = \"print(number * 10)\"\n>>> 58:     wasm = WasmExecutor()\n    59:     result = wasm.exec(code, locals={\"number\": 10})\n    60:     assert result.text == \"100\"\n    61: \n    62: \n    63: def test_wasm_exec_with_globals():\n    55: \n    56: def test_wasm_exec_with_locals():\n    57:     code = \"print(number * 10)\"\n    58:     wasm = WasmExecutor()\n    59:     result = wasm.exec(code, locals={\"number\": 10})\n>>> 60:     assert result.text == \"100\"\n>>> 61: \n>>> 62: \n>>> 63: def test_wasm_exec_with_globals():\n>>> 64:     code = \"print(NUMBER * 10)\"\n    65:     wasm = WasmExecutor()\n    66:     result = wasm.exec(code, globals={\"NUMBER\": 10})\n    67:     assert result.text == \"100\"\n    68: \n    69: ",
+  "line_numbers": [
+    [
+      6,
+      13
+    ],
+    [
+      15,
+      23
+    ],
+    [
+      25,
+      29
+    ],
+    [
+      31,
+      37
+    ],
+    [
+      39,
+      46
+    ],
+    [
+      48,
+      52
+    ],
+    [
+      54,
+      58
+    ],
+    [
+      60,
+      64
+    ]
+  ],
+  "explanation": "This test file demonstrates use of an API (WasmExecutor.exec) that accepts raw code strings and executes them. Data flow: the 'code' string (source) is passed directly to WasmExecutor.exec (sink) and executed. The tests also show the ability to inject custom globals and locals into the execution environment. Even though this is a test file with hard-coded inputs, the API surface indicates that untrusted user input could be passed through the same path in real use. This can lead to arbitrary code execution or code injection if untrusted code reaches the executor.\n\nThe tests also show behavior that increases risk: large output (1,000,000 characters) is accepted and returned without truncation, implying insufficient output-size limits; the presence of configurable 'fuel' suggests some resource throttling exists but its correctness and comprehensiveness are not verified here. The test invoking an undefined function demonstrates that the executor propagates runtime errors (WasmExecError) back to the caller; if underlying exception contents are not sanitized, sensitive implementation details could be disclosed.\n\nSpecific risky patterns inferred from the tests:\n- Direct execution of code strings with optional injection of globals/locals enables attackers to craft code that escapes intended constraints or accesses host resources if the sandbox is incomplete.\n- Lack of demonstrated input validation or sanitization for the code string, globals, and locals.\n- Lack of enforced, tested limits on output size, memory or CPU beyond an optional 'fuel' parameter.\n- No authentication/authorization checks shown before executing code.\n\nBecause the test file does not show the implementation of WasmExecutor, the exact attack surface depends on wasm_exec's internals. However, this test suite clearly indicates that the API can execute arbitrary code and accept execution environment modifications, which is a high-risk capability unless strongly sandboxed and limited.",
+  "remediation": [
+    "Treat any input passed to WasmExecutor.exec as untrusted. Validate and sanitize code strings if possible, or avoid executing user-provided source directly.",
+    "If executing arbitrary code is required, run the execution in a strong sandbox: separate process, container, or VM with least privilege, strict seccomp/cgroups limits, and no access to host files or network unless explicitly allowed.",
+    "Implement and enforce strict resource limits: CPU timeouts, memory caps, maximum output size, and robust fuel/step counting that cannot be bypassed. Truncate or stream output with limits.",
+    "Whitelist allowed operations or use an AST-based validator / restricted interpreter to prevent dangerous constructs (file I/O, exec/eval, subprocess, network, reflection, importing unsafe modules).",
+    "Disallow or tightly control injection of globals and locals from untrusted sources. If necessary, only allow a small, typed capability object rather than arbitrary dicts.",
+    "Ensure exceptions returned to callers are sanitized and avoid leaking stack traces or internal state. Log detailed errors server-side but return minimal error messages to clients.",
+    "Audit the wasm_exec dependency: review its implementation for sandboxing, update/pin to a maintained version, and monitor for security advisories.",
+    "Introduce authentication and authorization checks where code execution can be triggered by external users. Use role-based access control and require explicit privileges.",
+    "Add fuzzing and abuse tests (e.g., huge memory allocations, infinite loops, attempts to access OS resources) to validate sandboxing and resource controls.",
+    "If possible, prefer safer alternatives (e.g., restricted language subsets, WASI-based sandboxes or language-specific safe interpreters) tailored for executing untrusted code."
+  ],
+  "discovered_at": "2025-08-29T11:30:35.459292",
+  "github_url": "https://github.com/Jflick58/wasm_exec/blob/main/tests/test_wasm_exec.py",
+  "commit_sha": "f94a415e2c750b1f3f57956996c8f30213e30085",
+  "is_externally_reachable": false,
+  "exploitability_score": 0.1,
+  "attack_vector": "local",
+  "entry_points": [
+    "tests/test_wasm_exec.py directly calls WasmExecutor.exec with hardcoded strings (not an external entry point)",
+    "Public API: WasmExecutor.exec (library consumer could call this with external input)",
+    "Any application that imports this library and exposes an HTTP API / CLI / webhook / socket that forwards user-supplied code to WasmExecutor.exec",
+    "Files or uploads parsed by a program that then calls WasmExecutor.exec with file contents",
+    "Embedded/hosted contexts that expose a REPL or execution endpoint wrapping WasmExecutor"
+  ],
+  "exploitation_complexity": "medium",
+  "cvss_score": 0.35107499999999997
+}

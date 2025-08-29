@@ -1,0 +1,27 @@
+# Core dependencies
+openai>=1.0.0
+aiohttp>=3.9.0
+asyncio-throttle>=1.0.2
+tenacity>=8.2.0
+pyyaml>=6.0
+
+# AWS Support (for Bedrock)
+boto3>=1.34.0
+
+# GitHub API
+PyGithub>=2.1.0
+
+# Logging and CLI
+colorlog>=6.7.0
+tqdm>=4.65.0
+
+# Data handling
+pandas>=2.0.0
+matplotlib>=3.7.0
+seaborn>=0.12.0
+
+# Utilities
+python-dotenv>=1.0.0
+
+# SSL certificates for macOS
+certifi>=2023.0.0

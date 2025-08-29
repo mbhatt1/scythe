@@ -1,0 +1,44 @@
+{
+  "repo_name": "holzschu/python3_ios",
+  "file_path": "extraPackages/Pillow-6.0.0/src/PIL/GdImageFile.py",
+  "vulnerability_type": "Improper Input Validation / Parsing",
+  "severity": "medium",
+  "confidence": 0.8,
+  "code_snippet": "    31: __version__ = \"0.1\"\n    32: \n    33: \n    34: ##\n    35: # Image plugin for the GD uncompressed format.  Note that this format\n>>> 36: # is not supported by the standard <b>Image.open</b> function.  To use\n>>> 37: # this plugin, you have to import the <b>GdImageFile</b> module and\n>>> 38: # use the <b>GdImageFile.open</b> function.\n>>> 39: \n>>> 40: class GdImageFile(ImageFile.ImageFile):\n>>> 41: \n>>> 42:     format = \"GD\"\n>>> 43:     format_description = \"GD uncompressed images\"\n>>> 44: \n>>> 45:     def _open(self):\n>>> 46: \n>>> 47:         # Header\n>>> 48:         s = self.fp.read(1037)\n>>> 49: \n>>> 50:         if not i16(s[:2]) in [65534, 65535]:\n>>> 51:             raise SyntaxError(\"Not a valid GD 2.x .gd file\")\n>>> 52: \n>>> 53:         self.mode = \"L\"  # FIXME: \"P\"\n>>> 54:         self._size = i16(s[2:4]), i16(s[4:6])\n>>> 55: \n>>> 56:         trueColor = i8(s[6])\n>>> 57:         trueColorOffset = 2 if trueColor else 0\n    58: \n    59:         # transparency index\n    60:         tindex = i32(s[7+trueColorOffset:7+trueColorOffset+4])\n    61:         if tindex < 256:\n    62:             self.info[\"transparency\"] = tindex\n    54:         self._size = i16(s[2:4]), i16(s[4:6])\n    55: \n    56:         trueColor = i8(s[6])\n    57:         trueColorOffset = 2 if trueColor else 0\n    58: \n>>> 59:         # transparency index\n>>> 60:         tindex = i32(s[7+trueColorOffset:7+trueColorOffset+4])\n>>> 61:         if tindex < 256:\n>>> 62:             self.info[\"transparency\"] = tindex\n>>> 63: \n>>> 64:         self.palette = ImagePalette.raw(\n>>> 65:             \"XBGR\", s[7+trueColorOffset+4:7+trueColorOffset+4+256*4])\n>>> 66: \n>>> 67:         self.tile = [(\"raw\", (0, 0)+self.size, 7+trueColorOffset+4+256*4,\n>>> 68:                       (\"L\", 0, 1))]\n>>> 69: \n>>> 70: \n>>> 71: def open(fp, mode=\"r\"):\n>>> 72:     \"\"\"\n>>> 73:     Load texture from a GD image file.\n    74: \n    75:     :param filename: GD file name, or an opened file handle.\n    76:     :param mode: Optional mode.  In this version, if the mode argument\n    77:         is given, it must be \"r\".\n    78:     :returns: An image instance.",
+  "line_numbers": [
+    [
+      36,
+      57
+    ],
+    [
+      59,
+      73
+    ]
+  ],
+  "explanation": "This GD image parser trusts a small fixed header read and then parses multibyte fields and slices without adequate validation. Key issues:\n\n- Fixed-read assumptions: The code performs s = self.fp.read(1037) and then immediately indexes and passes slices of s to binary readers (i16, i8, i32) with no check that s actually contains the expected number of bytes. If the input file is truncated or malformed, the underlying binary decode helpers (which likely use struct.unpack) can raise exceptions (e.g., struct.error) causing crashes. The open() wrapper only catches SyntaxError, so other exceptions will propagate (possible crash / stack trace exposure).\n\n- Missing bounds/size validation: Width and height are read directly into self._size with no validation or limits. If an attacker crafts header width/height near the allowed maximum (16-bit), subsequent decoding (via tile/raw decode) can cause large memory allocations or OOM conditions when the image is actually processed, enabling resource exhaustion (decompression-bomb style DoS). There is no check for negative or zero values (depending on signedness of i16), no maximum pixel cap, and no validation of the product width*height.\n\n- Potential integer / signedness issues: The code uses i16 and i32 helpers; depending on whether those return signed values, negative widths/heights or negative transparency indices may be set. For example, a negative tindex < 256 will pass the if tindex < 256 test and could set an invalid transparency value.\n\n- Out-of-bounds / slice assumptions: Palette extraction and tile offset calculation assume the header read covers the palette region. A shorter read yields shorter slices; the code then passes them to ImagePalette.raw and later to decoding, which may result in exceptions or undefined behavior.\n\n- Inadequate error mapping: The API contract in the open() docstring suggests raising IOError on failure, however only SyntaxError is converted to IOError; other parsing errors leak implementation exceptions which may reveal internal state (information disclosure) or crash the host process.\n\nAlthough this code does not directly invoke commands, write files, or run code based on header contents (so classic RCE vectors are not evident here), the above weaknesses enable reliable DoS and can contribute to larger parsing vulnerabilities in the context of the rest of the image processing pipeline. Also, this file is from an older Pillow version (6.0.0) and may be affected by other known vulnerabilities fixed in later releases.",
+  "remediation": [
+    "Validate read length before parsing: after s = self.fp.read(1037), check len(s) >= required offsets for every field before calling i16/i8/i32 or slicing. Return/raise a safe, documented error (IOError/OSError) on insufficient data.",
+    "Catch binary unpacking errors: wrap calls to the binary helpers (i16, i8, i32) in try/except for struct.error / ValueError and convert them to a controlled IOError to avoid leaking traces.",
+    "Validate image dimensions: verify width and height are > 0 and within reasonable, configurable limits (e.g., enforce a MAX_IMAGE_PIXELS or width/height caps). Check width * height against a maximum pixel budget to prevent decompression-bomb/resource exhaustion attacks.",
+    "Sanitize transparency index and palette length: ensure tindex is in the expected unsigned range (0..255) before assigning to info['transparency']; verify the palette slice length equals 256*4 before calling ImagePalette.raw.",
+    "Avoid trusting signedness: explicitly interpret multi-byte integers as unsigned or signed as appropriate. If i16/i32 helpers are signed, convert to unsigned where spec requires it, and add range checks.",
+    "Normalize and clamp potentially dangerous values before using them to construct tiles/allocations. Fail fast if values are nonsensical (negative, huge, or inconsistent with file size).",
+    "Map all parsing failures to a safe, minimal public error (IOError/OSError) rather than allowing arbitrary exceptions to bubble up, reducing information disclosure.",
+    "Add unit tests with truncated and malicious headers to verify failures are handled safely and do not crash the process.",
+    "Upgrade Pillow to a maintained, up-to-date version. Many image parsing vulnerabilities have been discovered and fixed in newer releases; using an up-to-date version reduces risk."
+  ],
+  "discovered_at": "2025-08-29T11:27:24.003569",
+  "github_url": "https://github.com/holzschu/python3_ios/blob/master/extraPackages/Pillow-6.0.0/src/PIL/GdImageFile.py",
+  "commit_sha": "9f00b2fef6703d1135cb1ac303a27d9a16b1a76a",
+  "is_externally_reachable": true,
+  "exploitability_score": 0.6,
+  "attack_vector": "network",
+  "entry_points": [
+    "GdImageFile.open(fp) / GdImageFile.GdImageFile(fp) (direct API call)",
+    "Any application that imports this GdImageFile plugin and invokes it to parse .gd files (e.g. web upload handlers, image processing APIs/services)",
+    "Scripts/CLI tools that explicitly open .gd files via this plugin",
+    "Any library code that registers or calls the GD plugin to decode files received over network sockets, webhooks, or other IPC"
+  ],
+  "exploitation_complexity": "low",
+  "cvss_score": 3.1266
+}

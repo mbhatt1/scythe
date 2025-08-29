@@ -1,0 +1,62 @@
+{
+  "repo_name": "openai/evals",
+  "file_path": "evals/elsuite/multistep_web_tasks/webarena/browser_env/auto_login.py",
+  "vulnerability_type": "Insufficient Input Validation",
+  "severity": "high",
+  "confidence": 0.9,
+  "code_snippet": "    5: from pathlib import Path\n    6: \n    7: from beartype import beartype\n    8: from playwright.sync_api import sync_playwright\n    9: \n>>> 10: from evals.elsuite.multistep_web_tasks.webarena.browser_env.env_config import (\n>>> 11:     ACCOUNTS,\n>>> 12:     GITLAB,\n>>> 13:     REDDIT,\n>>> 14:     SHOPPING,\n>>> 15:     SHOPPING_ADMIN,\n>>> 16: )\n    17: \n    18: HEADLESS = True\n    19: SLOW_MO = 0\n    20: \n    21: \n    23: def is_expired(storage_state: Path, url: str, keyword: str, url_exact: bool = True) -> bool:\n    24:     \"\"\"Test whether the cookie is expired\"\"\"\n    25:     if not storage_state.exists():\n    26:         return True\n    27: \n>>> 28:     context_manager = sync_playwright()\n>>> 29:     playwright = context_manager.__enter__()\n>>> 30:     browser = playwright.chromium.launch(headless=HEADLESS, slow_mo=SLOW_MO)\n>>> 31:     context = browser.new_context(storage_state=storage_state)\n>>> 32:     page = context.new_page()\n>>> 33:     page.goto(url)\n>>> 34:     d_url = page.url\n>>> 35:     content = page.content()\n>>> 36:     context_manager.__exit__()\n    37:     if keyword:\n    38:         return keyword not in content\n    39:     else:\n    40:         if url_exact:\n    41:             return d_url != url\n    43:             return url not in d_url\n    44: \n    45: \n    46: @beartype\n    47: def renew_comb(comb: list[str]) -> None:\n>>> 48:     context_manager = sync_playwright()\n>>> 49:     playwright = context_manager.__enter__()\n>>> 50:     browser = playwright.chromium.launch(headless=HEADLESS)\n>>> 51:     context = browser.new_context()\n>>> 52:     page = context.new_page()\n    53: \n    54:     if \"shopping\" in comb:\n    55:         username = ACCOUNTS[\"shopping\"][\"username\"]\n    56:         password = ACCOUNTS[\"shopping\"][\"password\"]\n    57:         page.goto(f\"{SHOPPING}/customer/account/login/\")\n    49:     playwright = context_manager.__enter__()\n    50:     browser = playwright.chromium.launch(headless=HEADLESS)\n    51:     context = browser.new_context()\n    52:     page = context.new_page()\n    53: \n>>> 54:     if \"shopping\" in comb:\n>>> 55:         username = ACCOUNTS[\"shopping\"][\"username\"]\n>>> 56:         password = ACCOUNTS[\"shopping\"][\"password\"]\n>>> 57:         page.goto(f\"{SHOPPING}/customer/account/login/\")\n>>> 58:         page.get_by_label(\"Email\", exact=True).fill(username)\n>>> 59:         page.get_by_label(\"Password\", exact=True).fill(password)\n>>> 60:         page.get_by_role(\"button\", name=\"Sign In\").click()\n>>> 61: \n>>> 62:     if \"reddit\" in comb:\n>>> 63:         username = ACCOUNTS[\"reddit\"][\"username\"]\n>>> 64:         password = ACCOUNTS[\"reddit\"][\"password\"]\n>>> 65:         page.goto(f\"{REDDIT}/login\")\n>>> 66:         page.get_by_label(\"Username\").fill(username)\n>>> 67:         page.get_by_label(\"Password\").fill(password)\n>>> 68:         page.get_by_role(\"button\", name=\"Log in\").click()\n>>> 69: \n>>> 70:     if \"shopping-admin\" in comb:\n>>> 71:         username = ACCOUNTS[\"shopping-admin\"][\"username\"]\n>>> 72:         password = ACCOUNTS[\"shopping-admin\"][\"password\"]\n>>> 73:         page.goto(f\"{SHOPPING_ADMIN}\")\n>>> 74:         page.get_by_placeholder(\"user name\").fill(username)\n>>> 75:         page.get_by_placeholder(\"password\").fill(password)\n>>> 76:         page.get_by_role(\"button\", name=\"Sign in\").click()\n>>> 77: \n>>> 78:     if \"gitlab\" in comb:\n>>> 79:         username = ACCOUNTS[\"gitlab\"][\"username\"]\n>>> 80:         password = ACCOUNTS[\"gitlab\"][\"password\"]\n>>> 81:         page.goto(f\"{GITLAB}/users/sign_in\")\n>>> 82:         page.get_by_test_id(\"username-field\").click()\n>>> 83:         page.get_by_test_id(\"username-field\").fill(username)\n>>> 84:         page.get_by_test_id(\"username-field\").press(\"Tab\")\n>>> 85:         page.get_by_test_id(\"password-field\").fill(password)\n>>> 86:         page.get_by_test_id(\"sign-in-button\").click()\n    87: \n    88:     context.storage_state(path=f\"./.auth/{'.'.join(comb)}_state.json\")\n    89: \n    90:     context_manager.__exit__()\n    91: \n    83:         page.get_by_test_id(\"username-field\").fill(username)\n    84:         page.get_by_test_id(\"username-field\").press(\"Tab\")\n    85:         page.get_by_test_id(\"password-field\").fill(password)\n    86:         page.get_by_test_id(\"sign-in-button\").click()\n    87: \n>>> 88:     context.storage_state(path=f\"./.auth/{'.'.join(comb)}_state.json\")\n>>> 89: \n>>> 90:     context_manager.__exit__()\n    91: \n    92: \n    93: @beartype\n    94: def main() -> None:\n    95:     sites = [\"gitlab\", \"shopping\", \"shopping-admin\", \"reddit\"]\n    110:         renew_comb(list(sorted(pair)))\n    111: \n    112:     for site in sites:\n    113:         renew_comb([site])\n    114: \n>>> 115:     for c_file in glob.glob(\"./.auth/*.json\"):\n>>> 116:         comb = c_file.split(\"/\")[-1].rsplit(\"_\", 1)[0].split(\".\")\n>>> 117:         for cur_site in comb:\n>>> 118:             url = urls[sites.index(cur_site)]\n>>> 119:             keyword = keywords[sites.index(cur_site)]\n>>> 120:             match = exact_match[sites.index(cur_site)]\n>>> 121:             assert not is_expired(Path(c_file), url, keyword, match)\n    122: \n    123: \n    124: if __name__ == \"__main__\":\n    125:     main()\n    126: ",
+  "line_numbers": [
+    [
+      10,
+      16
+    ],
+    [
+      28,
+      36
+    ],
+    [
+      48,
+      52
+    ],
+    [
+      54,
+      86
+    ],
+    [
+      88,
+      90
+    ],
+    [
+      115,
+      121
+    ]
+  ],
+  "explanation": "This script automates logging into multiple sites using credentials supplied via ACCOUNTS and saves the browser storage state (cookies/localStorage/session tokens) to disk as JSON under ./.auth. Data flow: ACCOUNTS (secrets) -> playwright.fill() (posted to remote websites) -> browser session established -> context.storage_state(...) writes sensitive session information to files. The code reads these files later (glob ./ .auth/*.json) and reuses them. Storing full storage state in plaintext on disk exposes authentication tokens, session cookies, CSRF tokens, and other sensitive client-side secrets to local attackers, backups, or accidental commits into version control. The script also likely uses plaintext credentials from evals.elsuite.multistep_web_tasks.webarena.browser_env.env_config (potentially checked into repo), compounding exposure.\n\nThere is no secure storage/encryption of the saved state, no permissions-hardening of files, and no secret rotation. The code uses sync_playwright() via manual __enter__/__exit__ calls without try/finally or context manager 'with' usage; if an exception occurs between __enter__ and __exit__, the browser/playwright processes may leak (resource leak) and could leave transient state or partial files. The script uses assert for checking expiry; using assert for runtime checks is unsafe because asserts can be stripped with -O, and they don't provide recoverable error handling. The script trusts constants for URLs and filenames; when reading filenames it derives comb by string-splitting path segments without sanitization, which may be fragile or allow unexpected values if the ./.auth folder contains attacker-controlled files. Finally, running a browser that navigates to arbitrary URLs inherently executes remote JavaScript in the automation environment \u2014 if the URLs (GITLAB, REDDIT, SHOPPING, etc.) are not strictly controlled/trusted, this can expose automation host to remote content risks. Playwright and beartype dependencies also carry their own vulnerabilities if not kept up-to-date.\n\nOverall the highest-risk issue is insecure storage of authentication material (sensitive data exposure) and lack of controls to protect those files and secrets.",
+  "remediation": [
+    "Do not persist full storage_state containing cookies and localStorage in plaintext. If you must persist session state, encrypt it at rest using a strong authenticated encryption mechanism and protect encryption keys with a proper secrets manager (AWS KMS, Vault, OS keyring, etc.).",
+    "Avoid storing plaintext credentials in source files. Load credentials from environment variables, a protected secrets store, or an OS credential manager. Ensure those secrets are not committed to version control.",
+    "Set restrictive file permissions on any persisted auth artifacts (e.g., chmod 0600) immediately after creation and ensure ./.auth is in .gitignore to prevent accidental commits.",
+    "Use proper context managers and ensure resources are cleaned up in all cases. Replace manual __enter__/__exit__ pairs with 'with sync_playwright() as playwright:' and use try/finally for context/browser closure to avoid resource leaks.",
+    "Replace assert-based runtime checks with explicit exception handling and recovery logic so checks are effective in production (assert may be disabled with -O).",
+    "Sanitize and validate any file paths or filenames before using them. Avoid deriving critical control data from filenames without validation. Use pathlib for path manipulation instead of string splitting.",
+    "Limit the exposure to remote content: ensure the URLs (GITLAB, REDDIT, etc.) are trusted and consider using isolated execution environments (containers, VMs) for automation that processes untrusted web content.",
+    "Rotate credentials and revoke compromised session tokens if storage_state files are leaked. Implement expiration and lifecycle management for saved session artifacts.",
+    "Keep third-party dependencies (playwright, beartype) up-to-date and pinned to safe versions; restrict network access for the automation host if possible.",
+    "Consider storing only the minimum necessary state (or none) \u2014 for some flows re-authenticating on demand may be safer than persisting long-lived tokens."
+  ],
+  "discovered_at": "2025-08-29T11:11:32.699179",
+  "github_url": "https://github.com/openai/evals/blob/main/evals/elsuite/multistep_web_tasks/webarena/browser_env/auto_login.py",
+  "commit_sha": "868b478c6292ddab2d47962c8a7ac61ed4b4b54e",
+  "is_externally_reachable": false,
+  "exploitability_score": 0.15,
+  "attack_vector": "local",
+  "entry_points": [
+    "Script execution of evals/elsuite/multistep_web_tasks/webarena/browser_env/auto_login.py (main())",
+    "glob.glob(\"./.auth/*.json\") \u2014 attacker-controlled files placed under the process working directory",
+    "env_config values imported as ACCOUNTS, GITLAB, REDDIT, SHOPPING, SHOPPING_ADMIN (if attacker can modify env_config or environment used to generate it)",
+    "Playwright browser navigation (page.goto(url)) using URLs from env_config or derived from parsed filenames",
+    "context.storage_state(path=f\"./.auth/{'.'.join(comb)}_state.json\") \u2014 writing storage to local filesystem"
+  ],
+  "exploitation_complexity": "high",
+  "cvss_score": 0.3516
+}

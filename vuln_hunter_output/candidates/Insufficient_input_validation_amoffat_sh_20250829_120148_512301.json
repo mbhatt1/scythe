@@ -1,0 +1,53 @@
+{
+  "repo_name": "amoffat/sh",
+  "file_path": "dev_scripts/changelog_extract.py",
+  "vulnerability_type": "Insufficient input validation",
+  "severity": "medium",
+  "confidence": 0.9,
+  "code_snippet": "    23:                 found_a_change = True\n    24:                 yield line\n    25:             elif found_a_change:\n    26:                 aggregate = False\n    27: \n>>> 28:     return changes\n    29: \n    30: \n    31: version = sys.argv[1].strip()\n    32: changes = fetch_changes(CHANGELOG, version)\n    33: if not changes:\n    26:                 aggregate = False\n    27: \n    28:     return changes\n    29: \n    30: \n>>> 31: version = sys.argv[1].strip()\n    32: changes = fetch_changes(CHANGELOG, version)\n    33: if not changes:\n    34:     exit(1)\n    35: \n    36: for change in changes:\n    28:     return changes\n    29: \n    30: \n    31: version = sys.argv[1].strip()\n    32: changes = fetch_changes(CHANGELOG, version)\n>>> 33: if not changes:\n>>> 34:     exit(1)\n    35: \n    36: for change in changes:\n    37:     print(\"- \" + change)\n    38: \n    6: THIS_DIR = Path(__file__).parent\n    7: CHANGELOG = THIS_DIR.parent / \"CHANGELOG.md\"\n    8: \n    9: \n    10: def fetch_changes(changelog: Path, version: str) -> Iterable[str]:\n>>> 11:     with open(changelog, \"r\") as f:\n>>> 12:         lines = f.readlines()\n    13: \n    14:     found_a_change = False\n    15:     aggregate = False\n    16:     for line in lines:\n    17:         if line.startswith(f\"## {version}\"):\n    16:     for line in lines:\n    17:         if line.startswith(f\"## {version}\"):\n    18:             aggregate = True\n    19: \n    20:         if aggregate:\n>>> 21:             if line.startswith(\"-\"):\n>>> 22:                 line = re.sub(r\"-\\s*\", \"\", line).strip()\n>>> 23:                 found_a_change = True\n>>> 24:                 yield line\n>>> 25:             elif found_a_change:\n>>> 26:                 aggregate = False\n    27: \n    28:     return changes\n    29: \n    30: \n    31: version = sys.argv[1].strip()",
+  "line_numbers": [
+    [
+      28,
+      28
+    ],
+    [
+      31,
+      31
+    ],
+    [
+      33,
+      34
+    ],
+    [
+      11,
+      12
+    ],
+    [
+      21,
+      26
+    ]
+  ],
+  "explanation": "The script contains multiple issues that can cause crashes and unintended information disclosure and demonstrates insufficient input validation and error handling. Specific problems: 1) fetch_changes is a generator that yields items, but it ends with 'return changes' referencing an undefined variable \u2014 when the generator runs to completion this will raise a NameError, crashing the program and leaking a stack trace. 2) The script reads sys.argv[1] without checking that an argument was provided, which causes an IndexError if run without args. 3) The code checks 'if not changes:' where 'changes' is a generator object; that check will always be False even when the generator would yield nothing, so empty results are not detected correctly. 4) The file open is done with no existence check and no explicit encoding; reading could raise FileNotFoundError or UnicodeDecodeError, both uncaught and producing stack traces. 5) The version value from the command line is used directly in string matching without validation; while not used in OS calls, unexpected input can still cause logic errors or produce noisy stack traces. 6) The script prints the contents of CHANGELOG.md directly to stdout, which could leak sensitive information if the file contains secrets and the script is run in an environment where the output is consumed by other systems. Overall these issues enable local denial-of-service (script crash) and potential information disclosure via unhandled tracebacks. There are no remote execution or injection primitives in the provided code, and there are no third\u2011party dependencies.",
+  "remediation": [
+    "Fix the generator return: remove 'return changes' from the end of fetch_changes. A generator should simply end (no return expression), or explicitly return None (without referencing undefined names).",
+    "Decide whether fetch_changes should be a generator or return a list. If you need to check emptiness before iterating, return a list (e.g. collect into a list and return it) or use consumption-safe checks (e.g. use next(generator, None) to test for at least one item).",
+    "Validate and guard command-line arguments: check len(sys.argv) before accessing sys.argv[1] and provide a helpful error message or usage text. Example: if len(sys.argv) < 2: print('usage...'); exit(2).",
+    "Validate the version string (e.g., allow only a known pattern such as semantic versioning) to avoid unexpected input affecting program flow: re.fullmatch(r'[0-9]+(?:\\.[0-9]+){0,2}', version).",
+    "Harden file access: check that CHANGELOG.exists() and is a file before opening; open with an explicit encoding (e.g. encoding='utf-8') and handle FileNotFoundError and UnicodeDecodeError with user-friendly messages rather than letting stack traces leak.",
+    "Add error handling: wrap main logic in try/except to catch unexpected exceptions and print minimal error messages (log details to a secure log if needed) instead of exposing full tracebacks to end users/CI systems.",
+    "Consider limiting output or sanitizing printed content if the changelog could contain sensitive data, and ensure the script runs with the least privilege necessary.",
+    "Add unit tests for edge cases: no matching version, version present with no bullet items, missing ARG, unreadable file, etc."
+  ],
+  "discovered_at": "2025-08-29T12:01:20.013900",
+  "github_url": "https://github.com/amoffat/sh/blob/develop/dev_scripts/changelog_extract.py",
+  "commit_sha": "06b06480c5d7576aab2cae9de9d751bedc03a440",
+  "is_externally_reachable": false,
+  "exploitability_score": 0.05,
+  "attack_vector": "local",
+  "entry_points": [
+    "CLI: sys.argv[1] (version argument when running dev_scripts/changelog_extract.py)",
+    "Module import: top-level code reads sys.argv[1] when the module is imported (causes behaviour on import)"
+  ],
+  "exploitation_complexity": "low",
+  "cvss_score": 0.23559999999999998
+}

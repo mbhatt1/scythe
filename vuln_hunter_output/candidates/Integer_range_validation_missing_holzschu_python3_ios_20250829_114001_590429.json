@@ -1,0 +1,54 @@
+{
+  "repo_name": "holzschu/python3_ios",
+  "file_path": "extraPackages/Pillow-6.0.0/src/PIL/PaletteFile.py",
+  "vulnerability_type": "Integer range validation missing",
+  "severity": "low",
+  "confidence": 0.9,
+  "code_snippet": "    23: \n    24:     rawmode = \"RGB\"\n    25: \n    26:     def __init__(self, fp):\n    27: \n>>> 28:         self.palette = [(i, i, i) for i in range(256)]\n    29: \n    30:         while True:\n    31: \n    32:             s = fp.readline()\n    33: \n    27: \n    28:         self.palette = [(i, i, i) for i in range(256)]\n    29: \n    30:         while True:\n    31: \n>>> 32:             s = fp.readline()\n>>> 33: \n>>> 34:             if not s:\n>>> 35:                 break\n>>> 36:             if s[0:1] == b\"#\":\n>>> 37:                 continue\n>>> 38:             if len(s) > 100:\n>>> 39:                 raise SyntaxError(\"bad palette file\")\n>>> 40: \n>>> 41:             v = [int(x) for x in s.split()]\n>>> 42:             try:\n>>> 43:                 [i, r, g, b] = v\n>>> 44:             except ValueError:\n>>> 45:                 [i, r] = v\n>>> 46:                 g = b = r\n>>> 47: \n>>> 48:             if 0 <= i <= 255:\n>>> 49:                 self.palette[i] = o8(r) + o8(g) + o8(b)\n>>> 50: \n>>> 51:         self.palette = b\"\".join(self.palette)\n    52: \n    53:     def getpalette(self):\n    54: \n    55:         return self.palette, self.rawmode\n    56: \n    33: \n    34:             if not s:\n    35:                 break\n    36:             if s[0:1] == b\"#\":\n    37:                 continue\n>>> 38:             if len(s) > 100:\n>>> 39:                 raise SyntaxError(\"bad palette file\")\n    40: \n    41:             v = [int(x) for x in s.split()]\n    42:             try:\n    43:                 [i, r, g, b] = v\n    44:             except ValueError:\n    36:             if s[0:1] == b\"#\":\n    37:                 continue\n    38:             if len(s) > 100:\n    39:                 raise SyntaxError(\"bad palette file\")\n    40: \n>>> 41:             v = [int(x) for x in s.split()]\n>>> 42:             try:\n>>> 43:                 [i, r, g, b] = v\n>>> 44:             except ValueError:\n>>> 45:                 [i, r] = v\n>>> 46:                 g = b = r\n    47: \n    48:             if 0 <= i <= 255:\n    49:                 self.palette[i] = o8(r) + o8(g) + o8(b)\n    50: \n    51:         self.palette = b\"\".join(self.palette)\n    43:                 [i, r, g, b] = v\n    44:             except ValueError:\n    45:                 [i, r] = v\n    46:                 g = b = r\n    47: \n>>> 48:             if 0 <= i <= 255:\n>>> 49:                 self.palette[i] = o8(r) + o8(g) + o8(b)\n>>> 50: \n>>> 51:         self.palette = b\"\".join(self.palette)\n    52: \n    53:     def getpalette(self):\n    54: \n    55:         return self.palette, self.rawmode\n    56: ",
+  "line_numbers": [
+    [
+      28,
+      28
+    ],
+    [
+      32,
+      51
+    ],
+    [
+      38,
+      39
+    ],
+    [
+      41,
+      46
+    ],
+    [
+      48,
+      51
+    ]
+  ],
+  "explanation": "This PaletteFile parser reads lines from an arbitrary file-like object (fp) and converts tokens to integers, then uses them directly to build a palette. The main data flow: source = fp.readline() -> tokens from s.split() -> int() conversion -> assignment into self.palette via o8(r)+o8(g)+o8(b) -> b\"\".join(self.palette) (sink). The code has multiple issues that can cause crashes or unexpected behavior and lack defensive checks:\n\n1) Improper/insufficient input validation: no checks that the parsed color components (r,g,b) are within 0..255. If out-of-range values are passed to o8(), o8's behavior is not validated here and may raise exceptions or produce incorrect bytes. The code also assumes the token count is either 2 or 4; malformed token counts will raise ValueError (currently unhandled in a controlled manner). (lines ~41-46, 48-49)\n\n2) Unhandled exceptions and information disclosure: int() conversion, list unpacking ([i,r,g,b] = v or [i,r]=v), and other operations can raise ValueError/TypeError, which are not caught and will propagate as stack traces to callers. That can cause application crashes and potential information disclosure. (lines ~41-46)\n\n3) Logic bug / Type mismatch: the initial palette is created as a list of tuples: [(i, i, i) for i in range(256)] (line 28). Later palette entries are replaced with bytes returned by o8(...). At the end the code calls b\"\".join(self.palette) (line 51). b\"\".join() requires every element to be a bytes-like object; attempting to join tuples will raise a TypeError if any entries are still tuples. This is a functional bug that can crash the program for inputs that do not replace every index. (lines 28 and 51)\n\n4) Denial of Service / resource exhaustion: there is no limit on the number of lines read (only a per-line length check of 100). An attacker-controlled, very large file with many valid short lines could cause high CPU and I/O usage while parsing. While each valid line only affects indices 0..255, an arbitrarily large file will still be processed until EOF. (lines ~30-39)\n\n5) Type assumptions about file mode: the code compares s[0:1] to b\"#\" and uses byte operations. If fp yields str (text mode), these comparisons and int conversions may behave unexpectedly or raise exceptions. The code does not normalize or document expected input type. (line 36 and throughout)\n\nCryptography: none used.\nThird-party dependency: only internal _binary.o8 is used. If o8's behavior for out-of-range inputs is not robust, that increases risk; the parser does not guard against it.\n\nOverall, these issues are more robustness/crash and DoS/information disclosure problems than remote code execution or data exfiltration vulnerabilities. The critical functional bug (initializing palette entries as tuples) can lead to runtime TypeError. The lack of range validation and unhandled exceptions makes the parser fragile when fed attacker-controlled files.",
+  "remediation": [
+    "Initialize self.palette with bytes objects, not tuples: e.g. self.palette = [o8(i) + o8(i) + o8(i) for i in range(256)]. This prevents TypeError when joining. (fix: line 28)",
+    "Validate token count and types explicitly. After splitting, check len(v) and reject/handle unexpected token counts with a controlled exception (e.g. raise SyntaxError or ValueError with a clear message). (lines 41-46)",
+    "Validate integer ranges for i, r, g, b. Require 0 <= i <= 255 and 0 <= r,g,b <= 255. Either reject out-of-range values or clamp them explicitly (but prefer rejection for malformed input). (lines 43-49)",
+    "Wrap parsing in controlled try/except blocks to convert parsing errors into well-defined exceptions. Avoid letting raw ValueError/TypeError propagate to callers (to reduce information leakage). Log errors at appropriate log levels rather than exposing stack traces to end users. (lines 41-46 and join at 51)",
+    "Enforce file size or maximum line count limits to mitigate resource exhaustion (e.g., limit total lines processed to a reasonable max such as 512). Alternatively, read with a size-aware method or limit fp to a safe size before parsing. (parsing loop lines 30-39)",
+    "Normalize input type early: ensure fp is opened in binary mode or decode text lines to bytes/strings consistently. If both modes must be supported, detect the type of s and handle both bytes and str safely (e.g., decode bytes to str using a known encoding or compare to '#' in whichever type). (line 36 and subsequent uses of s)",
+    "Add unit tests for malformed inputs, very large files, and boundary values (negative numbers, >255 values, non-integer tokens) to ensure parser behaves predictably.",
+    "Document expected fp type (binary/text) and input file format in function/class docstring."
+  ],
+  "discovered_at": "2025-08-29T11:39:30.975556",
+  "github_url": "https://github.com/holzschu/python3_ios/blob/master/extraPackages/Pillow-6.0.0/src/PIL/PaletteFile.py",
+  "commit_sha": "9ed69d687dc4ac31c272f66cff774c566752b270",
+  "is_externally_reachable": true,
+  "exploitability_score": 0.3,
+  "attack_vector": "network",
+  "entry_points": [
+    "PIL.PaletteFile.__init__(fp) - any code path that constructs a PaletteFile with a file-like object `fp`",
+    "Loading a .pal / palette file via Pillow (e.g. ImagePalette or image loaders that delegate to PaletteFile)",
+    "Any application that calls PaletteFile(fp) or otherwise passes attacker-controlled file-like objects into Pillow (uploads, URL-fetching and then parsing, shared file systems)"
+  ],
+  "exploitation_complexity": "low",
+  "cvss_score": 1.5198749999999999
+}

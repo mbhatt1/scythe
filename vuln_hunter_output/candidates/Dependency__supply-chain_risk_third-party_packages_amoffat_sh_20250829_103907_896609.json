@@ -1,0 +1,56 @@
+{
+  "repo_name": "amoffat/sh",
+  "file_path": "docs/source/conf.py",
+  "vulnerability_type": "Dependency / supply-chain risk (third-party packages)",
+  "severity": "medium",
+  "confidence": 0.85,
+  "code_snippet": "    1: # Configuration file for the Sphinx documentation builder.\n    2: \n>>> 3: from pathlib import Path\n>>> 4: \n>>> 5: import toml\n>>> 6: \n>>> 7: _THIS_DIR = Path(__file__).parent\n>>> 8: _REPO = _THIS_DIR.parent.parent\n>>> 9: _PYPROJECT = _REPO / \"pyproject.toml\"\n>>> 10: \n>>> 11: pyproject = toml.load(_PYPROJECT)\n    12: nitpicky = True\n    13: \n    14: nitpick_ignore = [\n    15:     (\"py:class\", \"Token\"),\n    16:     (\"py:class\", \"'Token'\"),\n    18: \n    19: nitpick_ignore_regex = [\n    20:     (\"py:class\", r\".*lark.*\"),\n    21: ]\n    22: \n>>> 23: version = pyproject[\"tool\"][\"poetry\"][\"version\"]\n>>> 24: release = version\n    25: \n    26: # -- Project information\n    27: \n    28: project = \"sh\"\n    29: copyright = \"2023, Andrew Moffat\"\n    29: copyright = \"2023, Andrew Moffat\"\n    30: author = \"Andrew Moffat\"\n    31: \n    32: # -- General configuration\n    33: \n>>> 34: extensions = [\n>>> 35:     \"sphinx.ext.duration\",\n>>> 36:     \"sphinx.ext.doctest\",\n>>> 37:     \"sphinx.ext.autodoc\",\n>>> 38:     \"sphinx.ext.autosummary\",\n>>> 39:     \"sphinx.ext.intersphinx\",\n>>> 40:     \"sphinx.ext.todo\",\n>>> 41: ]\n    42: \n    43: intersphinx_mapping = {\n    44:     \"python\": (\"https://docs.python.org/3/\", None),\n    45:     \"sphinx\": (\"https://www.sphinx-doc.org/en/master/\", None),\n    46:     \"lark\": (\"https://lark-parser.readthedocs.io/en/latest/\", None),\n    38:     \"sphinx.ext.autosummary\",\n    39:     \"sphinx.ext.intersphinx\",\n    40:     \"sphinx.ext.todo\",\n    41: ]\n    42: \n>>> 43: intersphinx_mapping = {\n>>> 44:     \"python\": (\"https://docs.python.org/3/\", None),\n>>> 45:     \"sphinx\": (\"https://www.sphinx-doc.org/en/master/\", None),\n>>> 46:     \"lark\": (\"https://lark-parser.readthedocs.io/en/latest/\", None),\n>>> 47:     \"jinja2\": (\"https://jinja.palletsprojects.com/en/latest/\", None),\n>>> 48: }\n    49: intersphinx_disabled_domains = [\"std\"]\n    50: \n    51: templates_path = [\"_templates\"]\n    52: \n    53: # -- Options for HTML output\n    50: \n    51: templates_path = [\"_templates\"]\n    52: \n    53: # -- Options for HTML output\n    54: \n>>> 55: html_theme = \"sphinx_rtd_theme\"\n    56: \n    57: # -- Options for EPUB output\n    58: epub_show_urls = \"footnote\"\n    59: \n    60: autodoc_typehints = \"both\"",
+  "line_numbers": [
+    [
+      3,
+      11
+    ],
+    [
+      23,
+      24
+    ],
+    [
+      34,
+      41
+    ],
+    [
+      43,
+      48
+    ],
+    [
+      55,
+      55
+    ]
+  ],
+  "explanation": "This Sphinx configuration is itself not directly executing arbitrary external input, but it enables behaviors that can create significant risk when documentation is built in an untrusted context (CI that builds PRs, or on a machine exposed to untrusted sources):\n\n1) Data flow: the configuration loads the repository's pyproject.toml via toml.load(_PYPROJECT) and extracts the version into version/release. The TOML file is read from the repository file system and the parsed value is used in the generated docs. If an attacker can influence the file contents (e.g., via a malicious PR) they can influence the documentation output. toml.load reads local files; it does not introduce remote calls by itself.\n\n2) Code execution risk via Sphinx extensions: the enabled extensions include sphinx.ext.autodoc and sphinx.ext.doctest. Autodoc imports project modules to introspect them; importing a module can execute arbitrary top-level code. Doctest can execute code embedded in documentation. If documentation or repository source is controlled by an attacker (e.g., untrusted PRs), these extensions can lead to remote code execution during the docs build.\n\n3) Remote fetching: intersphinx_mapping points to external/internet URLs. Intersphinx may fetch external object inventories (objects.inv) at build time. That causes outbound network requests during doc builds, which may be undesirable (privacy, supply chain, SSRF-like concerns if proxies/redirects are involved). Relying on remote resources during automated builds can introduce availability and security issues.\n\n4) Dependency / supply-chain risk: the config imports 'toml' and references 'sphinx_rtd_theme' and other Sphinx packages. If these third-party packages are compromised or if an attacker can influence dependency resolution, the documentation build environment can run malicious code.\n\n5) Lack of defensive checks and error handling: toml.load is called without try/except and without explicit path validation. A missing/invalid pyproject.toml will raise and may cause the build to fail and surface stack traces. There is no validation of the parsed content (for example type checks before using pyproject[\"tool\"][\"poetry\"][\"version\"]).\n\nTaken together, these elements make the configuration risky if docs are built from sources that are not fully trusted. In a trusted, controlled build environment (developer machine), the practical risk is low, but in automated CI that builds untrusted PRs, the risk of RCE and data leakage is material.",
+  "remediation": [
+    "If you build documentation from untrusted inputs (e.g., PRs from contributors), disable or remove risky extensions: avoid 'sphinx.ext.autodoc' and 'sphinx.ext.doctest' or limit their use. Consider building docs in an isolated, ephemeral environment that is destroyed after the build (e.g., sandboxed VM or container, with no secrets mounted).",
+    "Avoid importing project code during doc builds. Use autodoc_mock_imports for modules that should not be imported during builds, or generate API docs in a trusted environment only.",
+    "Validate and harden file access: ensure the pyproject path is resolved and constrained to repo boundaries (use Path.resolve() and check parents) and wrap toml.load in try/except to handle parse errors gracefully.",
+    "Validate parsed values before use. For example verify that pyproject.get('tool',{}).get('poetry',{}).get('version') exists and is a string before assigning to version/release to avoid KeyError and avoid leaking stack traces.",
+    "Pin and audit third-party dependencies (toml, sphinx, sphinx_rtd_theme). Use reproducible dependency resolution and verify packages (hash pinning) to reduce supply-chain risk.",
+    "If you must use intersphinx, consider caching inventories or disabling automatic remote fetches in CI, or restrict network egress during doc builds to approved endpoints.",
+    "Add logging and controlled error handling so that failures in doc builds do not leak sensitive local paths or secrets in stack traces. Consider setting Sphinx options to minimize debug-level output in untrusted contexts.",
+    "Run docs builds with least privilege: no access to secrets, limited network, and the build user should be unprivileged."
+  ],
+  "discovered_at": "2025-08-29T10:38:27.937628",
+  "github_url": "https://github.com/amoffat/sh/blob/develop/docs/source/conf.py",
+  "commit_sha": "11412a1cbb630fa498681242ec632c06c6b0bd1f",
+  "is_externally_reachable": true,
+  "exploitability_score": 0.55,
+  "attack_vector": "network",
+  "entry_points": [
+    "sphinx-build (conf.py is executed when building documentation) -> top-level 'import toml' in docs/source/conf.py",
+    "Sphinx loading configured extensions (the 'extensions' list is imported by Sphinx, causing imports of extension packages)",
+    "Sphinx loading the html theme (html_theme = 'sphinx_rtd_theme' \u2014 importing that third\u2011party theme package when building HTML docs)",
+    "CI/CD or documentation hosting services (e.g., ReadTheDocs, GitHub Actions) which automatically clone the repo and build docs, causing the above imports to execute",
+    "Local developer running 'make docs' or otherwise invoking Sphinx which executes conf.py"
+  ],
+  "exploitation_complexity": "medium",
+  "cvss_score": 2.3982750000000004
+}

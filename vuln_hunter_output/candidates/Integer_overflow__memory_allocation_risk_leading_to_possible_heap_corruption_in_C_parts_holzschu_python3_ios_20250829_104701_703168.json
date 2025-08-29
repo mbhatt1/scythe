@@ -1,0 +1,58 @@
+{
+  "repo_name": "holzschu/python3_ios",
+  "file_path": "extraPackages/Pillow-6.0.0/src/PIL/GdImageFile.py",
+  "vulnerability_type": "Integer overflow / memory allocation risk (leading to possible heap corruption in C parts)",
+  "severity": "high",
+  "confidence": 0.9,
+  "code_snippet": "    43:     format_description = \"GD uncompressed images\"\n    44: \n    45:     def _open(self):\n    46: \n    47:         # Header\n>>> 48:         s = self.fp.read(1037)\n    49: \n    50:         if not i16(s[:2]) in [65534, 65535]:\n    51:             raise SyntaxError(\"Not a valid GD 2.x .gd file\")\n    52: \n    53:         self.mode = \"L\"  # FIXME: \"P\"\n    45:     def _open(self):\n    46: \n    47:         # Header\n    48:         s = self.fp.read(1037)\n    49: \n>>> 50:         if not i16(s[:2]) in [65534, 65535]:\n>>> 51:             raise SyntaxError(\"Not a valid GD 2.x .gd file\")\n>>> 52: \n>>> 53:         self.mode = \"L\"  # FIXME: \"P\"\n>>> 54:         self._size = i16(s[2:4]), i16(s[4:6])\n>>> 55: \n>>> 56:         trueColor = i8(s[6])\n    57:         trueColorOffset = 2 if trueColor else 0\n    58: \n    59:         # transparency index\n    60:         tindex = i32(s[7+trueColorOffset:7+trueColorOffset+4])\n    61:         if tindex < 256:\n    49: \n    50:         if not i16(s[:2]) in [65534, 65535]:\n    51:             raise SyntaxError(\"Not a valid GD 2.x .gd file\")\n    52: \n    53:         self.mode = \"L\"  # FIXME: \"P\"\n>>> 54:         self._size = i16(s[2:4]), i16(s[4:6])\n>>> 55: \n>>> 56:         trueColor = i8(s[6])\n>>> 57:         trueColorOffset = 2 if trueColor else 0\n    58: \n    59:         # transparency index\n    60:         tindex = i32(s[7+trueColorOffset:7+trueColorOffset+4])\n    61:         if tindex < 256:\n    62:             self.info[\"transparency\"] = tindex\n    55: \n    56:         trueColor = i8(s[6])\n    57:         trueColorOffset = 2 if trueColor else 0\n    58: \n    59:         # transparency index\n>>> 60:         tindex = i32(s[7+trueColorOffset:7+trueColorOffset+4])\n>>> 61:         if tindex < 256:\n>>> 62:             self.info[\"transparency\"] = tindex\n>>> 63: \n>>> 64:         self.palette = ImagePalette.raw(\n>>> 65:             \"XBGR\", s[7+trueColorOffset+4:7+trueColorOffset+4+256*4])\n>>> 66: \n    67:         self.tile = [(\"raw\", (0, 0)+self.size, 7+trueColorOffset+4+256*4,\n    68:                       (\"L\", 0, 1))]\n    69: \n    70: \n    71: def open(fp, mode=\"r\"):\n    62:             self.info[\"transparency\"] = tindex\n    63: \n    64:         self.palette = ImagePalette.raw(\n    65:             \"XBGR\", s[7+trueColorOffset+4:7+trueColorOffset+4+256*4])\n    66: \n>>> 67:         self.tile = [(\"raw\", (0, 0)+self.size, 7+trueColorOffset+4+256*4,\n>>> 68:                       (\"L\", 0, 1))]\n    69: \n    70: \n    71: def open(fp, mode=\"r\"):\n    72:     \"\"\"\n    73:     Load texture from a GD image file.\n    66: \n    67:         self.tile = [(\"raw\", (0, 0)+self.size, 7+trueColorOffset+4+256*4,\n    68:                       (\"L\", 0, 1))]\n    69: \n    70: \n>>> 71: def open(fp, mode=\"r\"):\n>>> 72:     \"\"\"\n>>> 73:     Load texture from a GD image file.\n>>> 74: \n>>> 75:     :param filename: GD file name, or an opened file handle.\n>>> 76:     :param mode: Optional mode.  In this version, if the mode argument\n>>> 77:         is given, it must be \"r\".\n>>> 78:     :returns: An image instance.\n>>> 79:     :raises IOError: If the image could not be read.\n>>> 80:     \"\"\"\n>>> 81:     if mode != \"r\":\n>>> 82:         raise ValueError(\"bad mode\")\n>>> 83: \n>>> 84:     try:\n>>> 85:         return GdImageFile(fp)\n>>> 86:     except SyntaxError:\n>>> 87:         raise IOError(\"cannot identify this image file\")\n    88: ",
+  "line_numbers": [
+    [
+      48,
+      48
+    ],
+    [
+      50,
+      56
+    ],
+    [
+      54,
+      57
+    ],
+    [
+      60,
+      66
+    ],
+    [
+      67,
+      68
+    ],
+    [
+      71,
+      87
+    ]
+  ],
+  "explanation": "The GdImageFile plugin performs minimal validation of data read from the provided file handle and trusts header bytes to determine image dimensions, palette data offsets, and tile offsets. Specific issues:\n\n1) Insufficient length checks before indexing (lines reading fixed 1037 bytes and then indexing specific offsets). s = self.fp.read(1037) can return fewer bytes for a truncated file; subsequent indexing/slicing such as i16(s[:2]), i8(s[6]), i32(...), and the palette slice may raise IndexError/struct parsing errors. open() only converts SyntaxError to IOError; other exceptions will propagate, causing crashes/DoS and possible information disclosure via tracebacks.\n\n2) Unvalidated width/height from header: self._size = i16(s[2:4]), i16(s[4:6]) accepts arbitrary 16-bit values from an attacker-controlled file. Those dimensions are used to define the tile and ultimately drive allocation of pixel buffers. Very large dimensions (or combinations of width*height) can cause excessive memory allocation leading to resource exhaustion (DoS). Furthermore, Python-level integers are unbounded but the C imaging core and decoders use platform-sized types; a crafted large size may trigger integer overflows in C allocation paths causing incorrect, too-small allocations and potential buffer overflow / memory corruption (possible remote code execution) in downstream C code.\n\n3) Tile offset/length computed from header without validation: the tile entry uses a computed offset (7+trueColorOffset+4+256*4) as the starting point for raw pixel data. If size or offsets are inconsistent with actual file length, later reading/decoding may read beyond file boundaries or attempt to allocate/deserialize an unexpected amount of data.\n\n4) Palette handling: the code slices out 256*4 bytes for the palette without verifying that the slice contains the expected number of bytes. A short slice can cause ImagePalette.raw or subsequent operations to error.\n\n5) Limited error handling: open() converts only SyntaxError to IOError; other parsing/runtime exceptions propagate to callers. That can cause application crashes and leak stack traces.\n\nTaken together, these issues allow trivial DoS by malformed files (truncated or with large dimensions). There is also a plausible path to more serious memory corruption in C code paths if integer overflows/incorrect size values are passed from Python into C, which historically has been a real risk in image parsing libraries.",
+  "remediation": [
+    "Validate the number of bytes returned by self.fp.read(...) before performing fixed-offset indexing. If fewer bytes are returned than expected, raise a controlled IOError rather than allowing IndexError/struct errors to propagate.",
+    "Validate the magic number and header fields early and return a standard error (IOError) for any parsing problem. Catch broad parsing exceptions (struct.error, IndexError, ValueError) in open() and convert them to IOError to avoid leaking internals and to provide a consistent failure mode.",
+    "Sanity-check width and height read from the header. Enforce maximum bounds (e.g. max_width and max_height from configuration or a sensible upper bound like 10000 or a configurable limit). Verify multiplication width * height will not exceed a configured maximum pixel count, and perform safe checks before allocating buffers to avoid integer overflow and resource exhaustion.",
+    "Validate the palette slice length (expect 256*4 bytes for XBGR palette). If insufficient, fail cleanly rather than passing partial data to ImagePalette.raw.",
+    "Verify that computed tile offsets and lengths are within the bounds of the file (when possible) before registering tiles, or defer to a loader that performs bounds checks and reports controlled errors.",
+    "When interacting with C extensions or core imaging code, ensure sizes passed in are validated and use helper routines that safely detect overflow (e.g., check that width * height fits into Py_ssize_t and does not wrap).",
+    "Upgrade to the latest Pillow release. Many past parsing issues in image plugins have been fixed in newer versions; consult Pillow's changelog and CVE entries to determine if this specific plugin was patched.",
+    "Add unit tests with corrupted/truncated/edge-case GD files to verify the parser fails gracefully without crashing or allocating excessive resources."
+  ],
+  "discovered_at": "2025-08-29T10:46:26.101269",
+  "github_url": "https://github.com/holzschu/python3_ios/blob/master/extraPackages/Pillow-6.0.0/src/PIL/GdImageFile.py",
+  "commit_sha": "9f00b2fef6703d1135cb1ac303a27d9a16b1a76a",
+  "is_externally_reachable": true,
+  "exploitability_score": 0.6,
+  "attack_vector": "network",
+  "entry_points": [
+    "PIL.GdImageFile.open(fp) called with an attacker-controlled file object",
+    "Constructing GdImageFile(fp) (e.g. GdImageFile(fp)) where fp is attacker-controlled and then forcing image decoding (load/convert/tobytes/save)",
+    "Any application code that explicitly imports the GD plugin and invokes it to parse uploaded/remote .gd image files"
+  ],
+  "exploitation_complexity": "medium",
+  "cvss_score": 2.5725
+}

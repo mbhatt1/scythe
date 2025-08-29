@@ -1,0 +1,54 @@
+{
+  "repo_name": "cs01/pygdbmi",
+  "file_path": "example.py",
+  "vulnerability_type": "Insecure use of subprocess / External process invocation",
+  "severity": "medium",
+  "confidence": 0.86,
+  "code_snippet": "    30: \n    31:     For a list of GDB MI commands, see https://www.sourceware.org/gdb/onlinedocs/gdb/GDB_002fMI.html\n    32:     \"\"\"\n    33: \n    34:     # Build C program\n>>> 35:     if not shutil.which(MAKE_CMD):\n>>> 36:         print(\n>>> 37:             'Could not find executable \"%s\". Ensure it is installed and on your $PATH.'\n>>> 38:             % MAKE_CMD\n>>> 39:         )\n>>> 40:         exit(1)\n>>> 41:     subprocess.check_output([MAKE_CMD, \"-C\", SAMPLE_C_CODE_DIR, \"--quiet\"])\n    42: \n    43:     # Initialize object that manages gdb subprocess\n    44:     gdbmi = GdbController()\n    45: \n    46:     # Send gdb commands. Gdb machine interface commands are easier to script around,\n    39:         )\n    40:         exit(1)\n    41:     subprocess.check_output([MAKE_CMD, \"-C\", SAMPLE_C_CODE_DIR, \"--quiet\"])\n    42: \n    43:     # Initialize object that manages gdb subprocess\n>>> 44:     gdbmi = GdbController()\n>>> 45: \n    46:     # Send gdb commands. Gdb machine interface commands are easier to script around,\n    47:     # hence the name \"machine interface\".\n    48:     # Responses are automatically printed as they are received if verbose is True.\n    49:     # Responses are returned after writing, by default.\n    50: \n    47:     # hence the name \"machine interface\".\n    48:     # Responses are automatically printed as they are received if verbose is True.\n    49:     # Responses are returned after writing, by default.\n    50: \n    51:     # Load the file\n>>> 52:     responses = gdbmi.write(\"-file-exec-and-symbols %s\" % SAMPLE_C_BINARY)\n>>> 53:     # Get list of source files used to compile the binary\n>>> 54:     responses = gdbmi.write(\"-file-list-exec-source-files\")\n>>> 55:     # Add breakpoint\n>>> 56:     responses = gdbmi.write(\"-break-insert main\")\n>>> 57:     # Run\n>>> 58:     responses = gdbmi.write(\"-exec-run\")\n>>> 59:     responses = gdbmi.write(\"-exec-next\")\n>>> 60:     responses = gdbmi.write(\"-exec-next\")\n>>> 61:     responses = gdbmi.write(\"-exec-continue\")  # noqa: F841\n    62: \n    63:     # gdbmi.gdb_process will be None because the gdb subprocess (and its inferior\n    64:     # program) will be terminated\n    65:     gdbmi.exit()\n    66: \n    6: import os\n    7: import shutil\n    8: import subprocess\n    9: import sys\n    10: \n>>> 11: from pygdbmi.gdbcontroller import GdbController\n    12: \n    13: \n    14: SAMPLE_C_CODE_DIR = os.path.join(\n    15:     os.path.dirname(os.path.realpath(__file__)), \"tests\", \"sample_c_app\"\n    16: )",
+  "line_numbers": [
+    [
+      35,
+      41
+    ],
+    [
+      44,
+      45
+    ],
+    [
+      52,
+      61
+    ],
+    [
+      11,
+      11
+    ]
+  ],
+  "explanation": "Summary\nThe script builds and runs external tooling (make, gdb) and launches a debugger for a local binary. There is no direct user input in the code that would obviously produce an injection vulnerability; however the script invokes external binaries (MAKE_CMD via subprocess.check_output and GdbController which spawns gdb) and interpolates a filesystem path into commands sent to the debugger. These operations rely on environment state (PATH, filesystem contents) and third-party components and therefore present realistic attack surface: attacker-controlled PATH or filesystem (binary planting, symlink manipulation, or replacing 'make' with a malicious executable) can result in arbitrary code execution. The script also lacks robust error handling (exceptions are allowed to propagate, which may leak stack traces and environment details) and does not validate or canonicalize paths it uses. The third-party dependency pygdbmi further expands the attack surface and should be version-pinned and vetted.\n\nData flow (sources -> sinks)\n- Source: environment (PATH) and working filesystem (the local project tree and tests/sample_c_app) influence which external programs run and which files are executed.\n  - PATH influences which 'make' (MAKE_CMD) is executed by subprocess.check_output.\n  - Filesystem contents (SAMPLE_C_BINARY) are passed to gdb via gdbmi.write and ultimately cause gdb to load/execute that binary.\n- Sinks: subprocess.check_output spawns the build tool; GdbController spawns gdb and gdb may execute the target binary. Both are privileged operations from a security perspective because they execute code outside Python's control.\n\nSpecific risky constructs\n- subprocess.check_output([MAKE_CMD, \"-C\", SAMPLE_C_CODE_DIR, \"--quiet\"]) (lines 35-41): depends on MAKE_CMD being found on PATH. If an attacker controls PATH, an unexpected binary can be executed. Using the list form avoids shell splitting, but it does not protect against PATH hijack or malicious make in PATH.\n- GdbController() and gdbmi.write(...) (lines 44 and 52-61): launching gdb and sending MI commands causes gdb to act on the given binary. If SAMPLE_C_BINARY or the binary's sources are untrusted/tainted, arbitrary native code will be executed under the debugged process. Also the code constructs MI commands by string interpolation (\"-file-exec-and-symbols %s\" % SAMPLE_C_BINARY); if the underlying gdb MI parser or pygdbmi mishandles crafted paths this could be abused.\n- Lack of try/except: check_output and GdbController code may raise exceptions that are not caught, allowing stack traces to propagate to stdout/stderr and potentially exposing environment or path information.\n\nWhy this is a vulnerability\n- The script runs external programs without ensuring the exact binary being run is the intended one. This allows an attacker who can manipulate the environment (PATH) or project files to cause arbitrary binaries to be run. Even though there is no web-facing input, many deployment or CI contexts allow untrusted code or environment variables; in such environments this script would be exploitable.\n\nWhat is not present / low risk items\n- No cryptography usage to analyze.\n- No remote network access or direct injection of user-supplied strings into shells (no shell=True). The highest immediate risk is environment-based binary planting and lack of validation, not classic string-based shell injection in this particular snippet.\n",
+  "remediation": [
+    "Resolve MAKE_CMD to an absolute, trusted path instead of relying on PATH. Example: use shutil.which(MAKE_CMD) and use its returned absolute path; or configure the explicit path to the build tool in configuration.",
+    "Validate and canonicalize paths (SAMPLE_C_CODE_DIR and SAMPLE_C_BINARY) before using them. Use os.path.realpath and checks such as os.path.exists and os.path.isabs, and ensure permissions/ownership are appropriate.",
+    "Use subprocess.run with explicit full path to the executable and with check=True to get a controlled exception path. Continue to avoid shell=True unless strictly necessary.",
+    "Catch and handle exceptions around subprocess/pygdbmi operations, and log minimal, non-sensitive information. Avoid printing full stack traces to end users/console in production contexts.",
+    "If the binary being debugged may be untrusted, run the build/debug steps inside a sandbox (container, restricted user, chroot, seccomp, or similar) and avoid running as privileged users.",
+    "Do not assume PATH is safe in multi-tenant or CI environments. When invoking developer tools, explicitly set env to a minimal trusted environment or sanitize PATH before spawning processes.",
+    "Avoid naive string interpolation for protocol/command construction; if pygdbmi offers APIs to pass arguments separately or to escape inputs use them. If not, quote/escape the binary path appropriately for gdb MI syntax.",
+    "Pin pygdbmi and other third-party dependencies to known-good versions, and monitor them for CVEs. Review and update dependencies regularly.",
+    "Add unit/integration tests for failure modes (missing tools, build failures) and confirm error messages do not leak sensitive environment details.",
+    "If this script will run on Windows, ensure path handling is correct and robust (use pathlib for clarity)."
+  ],
+  "discovered_at": "2025-08-29T11:10:41.293039",
+  "github_url": "https://github.com/cs01/pygdbmi/blob/master/example.py",
+  "commit_sha": "0f48c2f1c8ffbcb700b439f13845ccf889173ed6",
+  "is_externally_reachable": false,
+  "exploitability_score": 0.4,
+  "attack_vector": "local",
+  "entry_points": [
+    "__main__ entrypoint: running the script (python -m example or executing example.py) which calls main()",
+    "Environment: PATH used by shutil.which() to resolve MAKE_CMD (and later used implicitly when launching gdb via GdbController)",
+    "Filesystem: SAMPLE_C_CODE_DIR/tests/sample_c_app/Makefile and other files under that directory which are processed by make",
+    "Process spawn: subprocess.check_output([MAKE_CMD, ...]) which launches the external 'make' program",
+    "Process spawn: GdbController() (and its internal subprocess invocation of gdb) which launches an external 'gdb' binary"
+  ],
+  "exploitation_complexity": "medium",
+  "cvss_score": 1.548
+}

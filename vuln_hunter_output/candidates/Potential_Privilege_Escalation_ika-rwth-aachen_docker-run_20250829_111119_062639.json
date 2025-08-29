@@ -1,0 +1,53 @@
+{
+  "repo_name": "ika-rwth-aachen/docker-run",
+  "file_path": "docker-run-docker-ros/src/docker_run/plugins/docker_ros.py",
+  "vulnerability_type": "Potential Privilege Escalation",
+  "severity": "high",
+  "confidence": 0.8,
+  "code_snippet": "    31:             flags += cls.currentDirMountWorkspaceFlags()\n    32:         return flags\n    33: \n    34:     @classmethod\n    35:     def getExecFlags(cls, args: Dict[str, Any], unknown_args: List[str]) -> List[str]:\n>>> 36:         flags = []\n>>> 37:         is_docker_user = False\n>>> 38:         docker_uid = runCommand(f\"docker exec {args['name']} printenv DOCKER_UID || true\")[0][:-1]\n>>> 39:         if len(docker_uid) > 0:\n>>> 40:             is_docker_user = (len(runCommand(f\"docker exec {args['name']} id -u {docker_uid} || true\")[0][:-1]) > 0)\n>>> 41:         if not args[\"no_user\"] and is_docker_user:\n>>> 42:             flags += cls.userExecFlags(docker_uid)\n>>> 43:         return flags\n    44: \n    45:     @classmethod\n    46:     def userFlags(cls) -> List[str]:\n    47:         return [f\"--env DOCKER_UID={os.getuid()}\", f\"--env DOCKER_GID={os.getgid()}\"]\n    48: \n    49:     @classmethod\n    50:     def userExecFlags(cls, user: str) -> List[str]:\n    51:         return [f\"--user {user}\"]\n    52: \n    53:     @classmethod\n>>> 54:     def currentDirMountWorkspaceFlags(cls) -> List[str]:\n>>> 55:         cwd = os.getcwd().replace(\" \", \"\\\\ \")\n>>> 56:         return [f\"--volume {cwd}:{cls.TARGET_MOUNT}\", f\"--workdir {cls.WORKSPACE}\"]\n    57: \n    41:         if not args[\"no_user\"] and is_docker_user:\n    42:             flags += cls.userExecFlags(docker_uid)\n    43:         return flags\n    44: \n    45:     @classmethod\n>>> 46:     def userFlags(cls) -> List[str]:\n>>> 47:         return [f\"--env DOCKER_UID={os.getuid()}\", f\"--env DOCKER_GID={os.getgid()}\"]\n>>> 48: \n>>> 49:     @classmethod\n>>> 50:     def userExecFlags(cls, user: str) -> List[str]:\n>>> 51:         return [f\"--user {user}\"]\n    52: \n    53:     @classmethod\n    54:     def currentDirMountWorkspaceFlags(cls) -> List[str]:\n    55:         cwd = os.getcwd().replace(\" \", \"\\\\ \")\n    56:         return [f\"--volume {cwd}:{cls.TARGET_MOUNT}\", f\"--workdir {cls.WORKSPACE}\"]\n    21: \n    22:         parser.add_argument(\"--no-user\", action=\"store_true\", help=f\"{prefix} disable passing local UID/GID into container\")\n    23:         parser.add_argument(\"--mws\", action=\"store_true\", help=f\"{prefix} mount current directory into ROS workspace at `{cls.TARGET_MOUNT}`\")\n    24: \n    25:     @classmethod\n>>> 26:     def getRunFlags(cls, args: Dict[str, Any], unknown_args: List[str]) -> List[str]:\n>>> 27:         flags = []\n>>> 28:         if not args[\"no_user\"]:\n>>> 29:             flags += cls.userFlags()\n>>> 30:         if args[\"mws\"]:\n>>> 31:             flags += cls.currentDirMountWorkspaceFlags()\n>>> 32:         return flags\n>>> 33: \n    34:     @classmethod\n    35:     def getExecFlags(cls, args: Dict[str, Any], unknown_args: List[str]) -> List[str]:\n    36:         flags = []\n    37:         is_docker_user = False\n    38:         docker_uid = runCommand(f\"docker exec {args['name']} printenv DOCKER_UID || true\")[0][:-1]",
+  "line_numbers": [
+    [
+      36,
+      43
+    ],
+    [
+      54,
+      56
+    ],
+    [
+      46,
+      51
+    ],
+    [
+      26,
+      33
+    ]
+  ],
+  "explanation": "This module constructs shell commands using Python f-strings and calls an external helper (runCommand) which almost certainly executes those strings via a shell. Untrusted or attacker-controlled values flow into those command strings without proper validation or robust escaping. Specific data flows and risks:\n\n1) Command execution with untrusted container name (lines 36-43):\n   - Source: args['name'] (likely derived from user input/CLI arguments).\n   - Sink: runCommand(f\"docker exec {args['name']} printenv DOCKER_UID || true\"). If runCommand uses shell execution (common), a specially crafted container name can inject additional shell commands. The second runCommand call uses the docker_uid value returned from the container, which is also untrusted and is interpolated into a command (id -u {docker_uid}). Both places are susceptible to command injection.\n   - Impact: arbitrary host command execution as whatever privileges runCommand runs with (likely the user running the CLI). An attacker could read host files, exfiltrate secrets, or perform destructive actions.\n\n2) Unsafe use of the returned docker_uid (lines 38-41 and 50-51):\n   - The plugin takes the output of the first runCommand, slices it ([0][:-1]) and then interpolates that into a second shell command. If the container can be coerced into setting DOCKER_UID to a malicious string (e.g. containing shell metacharacters, subshells, or command separators), that value will be executed on the host when used in the second runCommand and later when used as a --user flag if commands are later shell-constructed.\n\n3) Inadequate sanitization of host path for volume mount (lines 54-56):\n   - Source: os.getcwd() (host-controlled path). The code only replaces spaces with escaped spaces and does not use robust quoting/escaping.\n   - Sink: returned value is used to build a --volume argument string that will likely be included in a docker run/exec shell command. Paths containing other shell metacharacters (quotes, backticks, dollar signs, semicolons, ampersands, etc.) can break the command and allow injection.\n   - Impact: command injection and accidental mounts of unintended paths; additionally, mounting the host working directory into a container is a host-exposure risk (sensitive files made available to container code).\n\n4) Error handling and indexing assumptions (lines 38-41):\n   - The code uses runCommand(...)[0][:-1] without checking the structure/length of runCommand's return value. If runCommand returns an empty list or a different structure, this will raise IndexError leading to a crash and potential information leakage (stack traces).\n\n5) Privilege implications (user flags):\n   - The plugin passes the host UID/GID into the container (lines 46-47). Combined with mounting host directories, this increases the potential for container processes to act on host files with host-level permissions.\n\n6) Third-party dependency unknowns: runCommand implementation is not shown. If it uses subprocess with shell=True or os.system/popen, the command-injection risks are real. The plugin assumes behavior of runCommand and of the environment (container output format) without validation.\n\nOverall, the most critical issue is command-injection via string interpolation into shell-executed commands. The second-tier issues are weak path escaping for mounts and lack of robust error handling and input validation.",
+  "remediation": [
+    "Do not build shell command strings with untrusted input. Use the Docker SDK for Python (docker-py) to interact with containers programmatically instead of calling docker via shell commands.",
+    "If you must invoke the docker CLI, avoid shell=True and pass arguments as a list to subprocess.run([...]) so that arguments are not interpreted by a shell. Ensure runCommand uses subprocess with a list of args or similar safe execution.",
+    "Validate and sanitize args['name'] strictly (allow only an expected container name pattern e.g. [a-zA-Z0-9_.-]+) and reject or normalize anything else. Prefer to obtain container references through safe APIs rather than parsing user strings.",
+    "Validate docker_uid to be an expected numeric UID before interpolating or using it (e.g. using a regex like r'^\\d+$').",
+    "Properly quote or escape filesystem paths using shlex.quote or equivalent when creating command arguments; better yet, pass them as separate arguments to subprocess without shell interpretation.",
+    "Avoid naive .replace(' ', '\\\\ ') escaping \u2014 use robust quoting (shlex.quote) or pass as separate arguments to the process invocation.",
+    "Defensive programming: check runCommand return values before indexing, handle empty/malformed outputs gracefully, and avoid exposing stack traces to users (catch exceptions and log sanitized errors).",
+    "Consider limiting or avoiding mounting host directories by default. If mounting is required, limit the scope (explicitly configured path) and ensure the container image is trusted. Document the risk to users.",
+    "Where privileges are a concern, do not automatically pass host UID/GID without an explicit opt-in. Consider additional checks to prevent inadvertently mapping to root UID 0.",
+    "Add unit/integration tests that cover malicious input cases (container names, DOCKER_UID values, cwd containing special characters) to ensure the code resists injection attempts."
+  ],
+  "discovered_at": "2025-08-29T11:10:40.065313",
+  "github_url": "https://github.com/ika-rwth-aachen/docker-run/blob/main/docker-run-docker-ros/src/docker_run/plugins/docker_ros.py",
+  "commit_sha": "484d2bfd416412afe6c099d9a8243a8cba237888",
+  "is_externally_reachable": false,
+  "exploitability_score": 0.6,
+  "attack_vector": "local",
+  "entry_points": [
+    "CLI invocation of docker-run (args passed into Plugin.getRunFlags / getExecFlags) \u2014 specifically args['name'] which is interpolated into `docker exec {args['name']} ...`",
+    "--mws flag causing currentDirMountWorkspaceFlags() to mount the host CWD into the container (affects host filesystem exposure)",
+    "Container environment variable DOCKER_UID (read via `docker exec <name> printenv DOCKER_UID`) \u2014 attacker-controlled if attacker controls the container image or container runtime state",
+    "Current working directory contents and path (os.getcwd()) used to construct --volume <cwd>:<TARGET_MOUNT>"
+  ],
+  "exploitation_complexity": "medium",
+  "cvss_score": 1.6014
+}
